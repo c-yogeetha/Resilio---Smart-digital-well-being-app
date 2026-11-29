@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -304,6 +307,8 @@ internal fun HabitsScreen(
 @Composable
 internal fun ProfileScreen(
     insights: WellbeingInsights,
+    onExportClick: () -> Unit,
+    onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -339,13 +344,41 @@ internal fun ProfileScreen(
                     fontSize = 13.sp
                 )
                 Text(
-                    "You can remove all app data through Android Settings → Apps → Resilio → Storage. That also removes saved check-ins.",
+                    "Insights displays your recent 14-day window. CSV export includes your complete saved history.",
                     color = ResilioMuted,
                     fontSize = 11.sp,
                     lineHeight = 17.sp
                 )
             }
         }
+        Spacer(Modifier.height(18.dp))
+        Text("DATA CONTROLS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = onExportClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = ResilioPurple,
+                contentColor = ResilioBlack
+            )
+        ) {
+            Text("Export my data (CSV)", fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onDeleteClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("Delete all local data", color = ResilioWhite)
+        }
+        Text(
+            "Exports are saved to a location you choose. Deletion removes screen-time history, check-ins and habit completions from this device.",
+            color = ResilioMuted,
+            fontSize = 10.sp,
+            lineHeight = 15.sp
+        )
         Spacer(Modifier.height(24.dp))
     }
 }

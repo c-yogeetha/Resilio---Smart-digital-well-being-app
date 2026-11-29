@@ -2,6 +2,7 @@ package com.team.wellbeing.ui.screens
 
 import android.content.Intent
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import com.team.wellbeing.data.ResilioDatabase
 import com.team.wellbeing.data.ScreenTimeSnapshot
 import com.team.wellbeing.data.UsageStatsRepository
 import com.team.wellbeing.data.WellbeingAnalyzer
+import com.team.wellbeing.data.WellbeingCsvExporter
 import com.team.wellbeing.data.WellbeingInsights
 import com.team.wellbeing.data.formatSleepDuration
 import com.team.wellbeing.data.localDateKey
@@ -63,12 +65,13 @@ fun DashboardScreen() {
     }
     var insights by remember { mutableStateOf(WellbeingInsights.empty()) }
     var completedHabitIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showDeleteDataConfirmation by remember { mutableStateOf(false) }
 
-    fun refreshDashboard() {
+    fun refreshDashboard(saveUsageSnapshot: Boolean = true) {
         coroutineScope.launch {
             val refreshed = withContext(Dispatchers.IO) {
                 val usage = UsageStatsRepository.getTodaySnapshot(context.applicationContext)
-                if (usage.hasUsageAccess) {
+                if (saveUsageSnapshot && usage.hasUsageAccess) {
                     database.saveUsageSnapshot(
                         DailyUsageSnapshot(
                             dateKey = todayKey,
@@ -100,6 +103,31 @@ fun DashboardScreen() {
     ) {
         // The user returns here after changing Usage Access in Android Settings.
         refreshDashboard()
+    }
+
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                try {
+                    val csv = withContext(Dispatchers.IO) {
+                        WellbeingCsvExporter.build(
+                            records = database.getAllWellbeingRecords(),
+                            completedHabitIdsByDate = database.getHabitCompletionsByDate()
+                        )
+                    }
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(uri)
+                            ?: throw IllegalStateException("Unable to open the selected export location.")
+                        output.bufferedWriter(Charsets.UTF_8).use { writer -> writer.write(csv) }
+                    }
+                    Toast.makeText(context, "Resilio data exported successfully.", Toast.LENGTH_LONG).show()
+                } catch (exception: Exception) {
+                    Toast.makeText(context, "Export failed. Please choose another location and try again.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -145,7 +173,12 @@ fun DashboardScreen() {
                 },
                 modifier = Modifier.padding(innerPadding)
             )
-            3 -> ProfileScreen(insights, Modifier.padding(innerPadding))
+            3 -> ProfileScreen(
+                insights = insights,
+                onExportClick = { exportCsvLauncher.launch("resilio-wellbeing-export.csv") },
+                onDeleteClick = { showDeleteDataConfirmation = true },
+                modifier = Modifier.padding(innerPadding)
+            )
             else -> Column(
                 Modifier.fillMaxSize().background(ResilioBlack).verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp).padding(innerPadding)
@@ -481,6 +514,51 @@ fun DashboardScreen() {
                     enabled = !isSavingCheckIn,
                     onClick = { showCheckIn = false }
                 ) {
+                    Text("Cancel", color = ResilioMuted)
+                }
+            }
+        )
+    }
+
+    if (showDeleteDataConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDataConfirmation = false },
+            containerColor = ResilioPanelAlt,
+            title = {
+                Text("Delete all local data?", color = ResilioWhite, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    "This permanently removes saved screen-time history, daily check-ins and habit completions from this device. This action cannot be undone.",
+                    color = ResilioMuted,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDataConfirmation = false
+                        coroutineScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    database.deleteAllWellbeingData()
+                                }
+                                todayCheckIn = null
+                                completedHabitIds = emptySet()
+                                refreshDashboard(saveUsageSnapshot = false)
+                                Toast.makeText(context, "All local Resilio records were deleted.", Toast.LENGTH_LONG).show()
+                            } catch (exception: Exception) {
+                                Toast.makeText(context, "Could not delete local records. Please try again.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                ) {
+                    Text("Delete all data", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDataConfirmation = false }) {
                     Text("Cancel", color = ResilioMuted)
                 }
             }

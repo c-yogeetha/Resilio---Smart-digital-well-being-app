@@ -103,6 +103,51 @@ class ExampleInstrumentedTest {
     }
 
     @Test
+    fun exportIncludesHabitOnlyDaysAndTheirCompletions() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "resilio-export-test-" + System.currentTimeMillis() + ".db"
+        val database = ResilioDatabase(context, databaseName)
+        val habitOnlyDate = "instrumented-export-habit-" + System.currentTimeMillis()
+
+        try {
+            database.setHabitCompleted(habitOnlyDate, "focused_session", true)
+
+            val record = database.getAllWellbeingRecords().single { it.dateKey == habitOnlyDate }
+            val completions = database.getHabitCompletionsByDate()
+
+            assertEquals(null, record.screenTimeMillis)
+            assertEquals(null, record.stressLevel)
+            assertEquals(setOf("focused_session"), completions[habitOnlyDate])
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun deletingLocalDataClearsCheckInsUsageAndHabitCompletions() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "resilio-delete-test-" + System.currentTimeMillis() + ".db"
+        val database = ResilioDatabase(context, databaseName)
+        val dateKey = "instrumented-delete-" + System.currentTimeMillis()
+
+        try {
+            database.saveCheckIn(DailyCheckIn(dateKey, 5, 420, 3, System.currentTimeMillis()))
+            database.saveUsageSnapshot(DailyUsageSnapshot(dateKey, 2_000L, 2, System.currentTimeMillis()))
+            database.setHabitCompleted(dateKey, "phone_free_pause", true)
+
+            database.deleteAllWellbeingData()
+
+            assertEquals(null, database.getCheckIn(dateKey))
+            assertEquals(emptyList<com.team.wellbeing.data.DailyWellbeingRecord>(), database.getAllWellbeingRecords())
+            assertEquals(emptyMap<String, Set<String>>(), database.getHabitCompletionsByDate())
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun resavingUsageForADayReplacesTheAggregateInsteadOfDuplicatingIt() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ResilioDatabase(context)

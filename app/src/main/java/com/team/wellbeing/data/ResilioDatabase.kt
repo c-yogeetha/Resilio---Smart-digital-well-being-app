@@ -9,8 +9,8 @@ import android.database.sqlite.SQLiteOpenHelper
  * Offline-first SQLite store for check-ins and privacy-preserving daily usage totals.
  * The date is the primary key so a refresh updates that day's aggregate.
  */
-class ResilioDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
+class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
+    SQLiteOpenHelper(context.applicationContext, databaseName, null, DATABASE_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
         createCheckInsTable(db)
@@ -214,6 +214,86 @@ class ResilioDatabase(context: Context) :
                     )
                 }
             }
+        }
+    }
+
+    /** Returns the complete local history for a user-requested export. */
+    fun getAllWellbeingRecords(): List<DailyWellbeingRecord> {
+        val sql = """
+            SELECT
+                dates.$COLUMN_DATE_KEY AS date_key,
+                usage.$COLUMN_SCREEN_TIME_MILLIS AS screen_time_millis,
+                checkins.$COLUMN_STRESS AS stress_level,
+                checkins.$COLUMN_SLEEP_MINUTES AS sleep_minutes,
+                checkins.$COLUMN_SLEEP_QUALITY AS sleep_quality
+            FROM (
+                SELECT $COLUMN_DATE_KEY FROM $TABLE_DAILY_USAGE
+                UNION
+                SELECT $COLUMN_DATE_KEY FROM $TABLE_CHECK_INS
+                UNION
+                SELECT $COLUMN_DATE_KEY FROM $TABLE_HABIT_COMPLETIONS
+            ) AS dates
+            LEFT JOIN $TABLE_DAILY_USAGE AS usage
+                ON usage.$COLUMN_DATE_KEY = dates.$COLUMN_DATE_KEY
+            LEFT JOIN $TABLE_CHECK_INS AS checkins
+                ON checkins.$COLUMN_DATE_KEY = dates.$COLUMN_DATE_KEY
+            ORDER BY dates.$COLUMN_DATE_KEY ASC
+        """.trimIndent()
+
+        return readableDatabase.rawQuery(sql, null).use { cursor ->
+            buildList {
+                val dateIndex = cursor.getColumnIndexOrThrow("date_key")
+                val screenTimeIndex = cursor.getColumnIndexOrThrow("screen_time_millis")
+                val stressIndex = cursor.getColumnIndexOrThrow("stress_level")
+                val sleepIndex = cursor.getColumnIndexOrThrow("sleep_minutes")
+                val qualityIndex = cursor.getColumnIndexOrThrow("sleep_quality")
+                while (cursor.moveToNext()) {
+                    add(
+                        DailyWellbeingRecord(
+                            dateKey = cursor.getString(dateIndex),
+                            screenTimeMillis = if (cursor.isNull(screenTimeIndex)) null else cursor.getLong(screenTimeIndex),
+                            stressLevel = if (cursor.isNull(stressIndex)) null else cursor.getInt(stressIndex),
+                            sleepMinutes = if (cursor.isNull(sleepIndex)) null else cursor.getInt(sleepIndex),
+                            sleepQuality = if (cursor.isNull(qualityIndex)) null else cursor.getInt(qualityIndex)
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    /** Returns completed habit IDs grouped by local calendar date for CSV export. */
+    fun getHabitCompletionsByDate(): Map<String, Set<String>> =
+        readableDatabase.query(
+            TABLE_HABIT_COMPLETIONS,
+            arrayOf(COLUMN_DATE_KEY, COLUMN_HABIT_ID),
+            null,
+            null,
+            null,
+            null,
+            "$COLUMN_DATE_KEY ASC, $COLUMN_HABIT_ID ASC"
+        ).use { cursor ->
+            buildMap {
+                val dateIndex = cursor.getColumnIndexOrThrow(COLUMN_DATE_KEY)
+                val habitIndex = cursor.getColumnIndexOrThrow(COLUMN_HABIT_ID)
+                while (cursor.moveToNext()) {
+                    val date = cursor.getString(dateIndex)
+                    val habitId = cursor.getString(habitIndex)
+                    put(date, get(date).orEmpty() + habitId)
+                }
+            }
+        }
+
+    /** Removes all user-generated records without changing the database schema. */
+    fun deleteAllWellbeingData() {
+        writableDatabase.beginTransaction()
+        try {
+            writableDatabase.delete(TABLE_CHECK_INS, null, null)
+            writableDatabase.delete(TABLE_DAILY_USAGE, null, null)
+            writableDatabase.delete(TABLE_HABIT_COMPLETIONS, null, null)
+            writableDatabase.setTransactionSuccessful()
+        } finally {
+            writableDatabase.endTransaction()
         }
     }
 
