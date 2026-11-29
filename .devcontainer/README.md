@@ -5,7 +5,7 @@ This repository includes a Codespaces development container for **Android SDK + 
 ## What is included
 
 - JDK 17
-- Android SDK platform 37 and Build Tools 37.0.0
+- Android SDK platform 37.0 and Build Tools 37.0.0
 - Android platform tools (ADB)
 - VS Code browser editor with Java/Kotlin extensions
 - VS Code tasks for debug builds, unit tests, lint and full verification

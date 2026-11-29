@@ -3,7 +3,7 @@
   "image": "mcr.microsoft.com/devcontainers/java:1-17-bookworm",
   "features": {
     "ghcr.io/nordcominc/devcontainer-features/android-sdk:2": {
-      "platform": "37",
+      "platform": "37.0",
       "build_tools": "37.0.0",
       "extra_packages": "platform-tools",
       "disable_openjdk_installation": true
