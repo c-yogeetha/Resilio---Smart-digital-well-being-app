@@ -1,6 +1,7 @@
 package com.team.wellbeing.ui.screens
 
 import android.content.Intent
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import com.team.wellbeing.data.DailyCheckIn
 import com.team.wellbeing.data.DailyUsageSnapshot
+import com.team.wellbeing.data.FocusSessionTimer
 import com.team.wellbeing.data.ResilioDatabase
 import com.team.wellbeing.data.ScreenTimeSnapshot
 import com.team.wellbeing.data.UsageStatsRepository
@@ -34,6 +37,7 @@ import com.team.wellbeing.data.formatSleepDuration
 import com.team.wellbeing.data.localDateKey
 import com.team.wellbeing.ui.components.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -53,6 +57,11 @@ fun DashboardScreen() {
     val todayKey = remember { localDateKey() }
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var focusRemainingMillis by rememberSaveable {
+        mutableStateOf(FocusSessionTimer.DEFAULT_DURATION_MILLIS)
+    }
+    var focusDeadlineElapsedMillis by rememberSaveable { mutableStateOf(0L) }
+    var focusIsRunning by rememberSaveable { mutableStateOf(false) }
     var showCheckIn by remember { mutableStateOf(false) }
     var isSavingCheckIn by remember { mutableStateOf(false) }
     var checkInError by remember { mutableStateOf<String?>(null) }
@@ -132,6 +141,31 @@ fun DashboardScreen() {
 
     LaunchedEffect(Unit) {
         refreshDashboard()
+    }
+
+    LaunchedEffect(focusIsRunning, focusDeadlineElapsedMillis) {
+        if (focusIsRunning) {
+            while (true) {
+                val remaining = FocusSessionTimer.remainingMillis(
+                    deadlineElapsedMillis = focusDeadlineElapsedMillis,
+                    nowElapsedMillis = SystemClock.elapsedRealtime()
+                )
+                focusRemainingMillis = remaining
+
+                if (remaining == 0L) {
+                    if ("focused_session" !in completedHabitIds) {
+                        withContext(Dispatchers.IO) {
+                            database.setHabitCompleted(todayKey, "focused_session", true)
+                        }
+                        completedHabitIds = completedHabitIds + "focused_session"
+                    }
+                    focusIsRunning = false
+                    Toast.makeText(context, "Focus session complete. Great work!", Toast.LENGTH_LONG).show()
+                    break
+                }
+                delay(250L)
+            }
+        }
     }
 
     Scaffold(
@@ -284,6 +318,35 @@ fun DashboardScreen() {
                     }
                 }
             }
+
+            Spacer(Modifier.height(22.dp))
+            FocusSessionCard(
+                remainingMillis = focusRemainingMillis,
+                isRunning = focusIsRunning,
+                onToggle = {
+                    if (focusIsRunning) {
+                        focusRemainingMillis = FocusSessionTimer.remainingMillis(
+                            deadlineElapsedMillis = focusDeadlineElapsedMillis,
+                            nowElapsedMillis = SystemClock.elapsedRealtime()
+                        )
+                        focusIsRunning = false
+                    } else {
+                        val duration = if (focusRemainingMillis <= 0L) {
+                            FocusSessionTimer.DEFAULT_DURATION_MILLIS
+                        } else {
+                            focusRemainingMillis
+                        }
+                        focusRemainingMillis = duration
+                        focusDeadlineElapsedMillis = SystemClock.elapsedRealtime() + duration
+                        focusIsRunning = true
+                    }
+                },
+                onReset = {
+                    focusIsRunning = false
+                    focusRemainingMillis = FocusSessionTimer.DEFAULT_DURATION_MILLIS
+                    focusDeadlineElapsedMillis = 0L
+                }
+            )
 
             Spacer(Modifier.height(26.dp))
             SectionHeading("Today's snapshot")
