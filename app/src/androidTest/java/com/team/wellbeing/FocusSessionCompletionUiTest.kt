@@ -52,10 +52,13 @@ class FocusSessionCompletionUiTest {
                 setProgress(1f)
             }
 
-        composeRule.onNodeWithText("Start 1 min")
+        composeRule.onNodeWithTag("focus-session-toggle")
             .performScrollTo()
             .performClick()
-        composeRule.onNodeWithText("IN PROGRESS").assertExists()
+        composeRule.waitUntil(3_000L) {
+            composeRule.onAllNodesWithText("IN PROGRESS")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
 
         // Advance the injected monotonic clock past the deadline. The real
         // LaunchedEffect polling loop detects expiry and writes to SQLite.

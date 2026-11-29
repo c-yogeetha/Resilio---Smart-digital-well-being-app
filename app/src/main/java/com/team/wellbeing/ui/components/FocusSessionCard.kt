@@ -163,7 +163,7 @@ fun FocusSessionCard(
             ) {
                 Button(
                     onClick = onToggle,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).testTag("focus-session-toggle"),
                     shape = RoundedCornerShape(13.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ResilioPurple,
