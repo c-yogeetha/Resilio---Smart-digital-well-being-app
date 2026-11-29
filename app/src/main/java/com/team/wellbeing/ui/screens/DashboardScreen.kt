@@ -376,6 +376,10 @@ fun DashboardScreen(
                     focusDeadlineElapsedMillis = 0L
                 },
                 onToggle = {
+                    Log.d(
+                        "ResilioFocus",
+                        "Focus toggle pressed: running=$focusIsRunning, remaining=$focusRemainingMillis, duration=$focusDurationMinutes"
+                    )
                     if (focusIsRunning) {
                         focusRemainingMillis = FocusSessionTimer.remainingMillis(
                             deadlineElapsedMillis = focusDeadlineElapsedMillis,

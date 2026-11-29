@@ -55,6 +55,7 @@ class FocusSessionCompletionUiTest {
         composeRule.onNodeWithTag("focus-session-toggle")
             .performScrollTo()
             .performClick()
+        composeRule.onRoot().printToLog("FOCUS_UI_AFTER_TOGGLE")
         composeRule.waitUntil(3_000L) {
             composeRule.onAllNodesWithText("IN PROGRESS")
                 .fetchSemanticsNodes().isNotEmpty()
