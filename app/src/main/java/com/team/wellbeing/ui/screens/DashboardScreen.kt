@@ -119,6 +119,15 @@ fun DashboardScreen() {
         }
     }
 
+    fun refreshHabitCompletions() {
+        coroutineScope.launch {
+            val savedIds = withContext(Dispatchers.IO) {
+                database.getCompletedHabitIds(todayKey)
+            }
+            completedHabitIds = savedIds
+        }
+    }
+
     val usageAccessLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
@@ -165,14 +174,28 @@ fun DashboardScreen() {
                 focusRemainingMillis = remaining
 
                 if (remaining == 0L) {
-                    if ("focused_session" !in completedHabitIds) {
-                        withContext(Dispatchers.IO) {
+                    try {
+                        // Persist first, then read the authoritative set back from
+                        // SQLite so the Habits UI reflects the stored completion.
+                        val savedIds = withContext(Dispatchers.IO) {
                             database.setHabitCompleted(todayKey, "focused_session", true)
+                            database.getCompletedHabitIds(todayKey)
                         }
-                        completedHabitIds = completedHabitIds + "focused_session"
+                        completedHabitIds = savedIds
+                        Toast.makeText(
+                            context,
+                            "Focus session complete. Your habit is saved.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } catch (exception: Exception) {
+                        Toast.makeText(
+                            context,
+                            "Session finished, but the habit could not be saved. Open Habits and retry.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } finally {
+                        focusIsRunning = false
                     }
-                    focusIsRunning = false
-                    Toast.makeText(context, "Focus session complete. Great work!", Toast.LENGTH_LONG).show()
                     break
                 }
                 delay(250L)
@@ -187,7 +210,10 @@ fun DashboardScreen() {
                 listOf("Home", "Insights", "Habits", "Profile").forEachIndexed { index, label ->
                     NavigationBarItem(
                         selected = selectedTab == index,
-                        onClick = { selectedTab = index },
+                        onClick = {
+                            selectedTab = index
+                            if (index == 2) refreshHabitCompletions()
+                        },
                         icon = { Text(listOf("⌂", "◈", "✦", "○")[index], fontSize = 19.sp) },
                         label = { Text(label, fontSize = 10.sp) },
                         colors = NavigationBarItemDefaults.colors(

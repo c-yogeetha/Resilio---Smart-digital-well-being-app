@@ -103,6 +103,26 @@ class ExampleInstrumentedTest {
     }
 
     @Test
+    fun focusTimerCompletionIsVisibleWhenHabitListReloadsFromDatabase() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "resilio-focus-completion-test-" + System.currentTimeMillis() + ".db"
+        val database = ResilioDatabase(context, databaseName)
+        val today = "instrumented-focus-today-" + System.currentTimeMillis()
+
+        try {
+            // This is the persistence path invoked when the focus timer reaches zero.
+            database.setHabitCompleted(today, "focused_session", true)
+
+            // Opening the Habits tab reloads this saved set from SQLite.
+            val reloadedHabitIds = database.getCompletedHabitIds(today)
+            assertEquals(setOf("focused_session"), reloadedHabitIds)
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun exportIncludesHabitOnlyDaysAndTheirCompletions() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val databaseName = "resilio-export-test-" + System.currentTimeMillis() + ".db"
