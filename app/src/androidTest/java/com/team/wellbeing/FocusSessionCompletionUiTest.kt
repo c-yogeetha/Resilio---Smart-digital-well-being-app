@@ -35,8 +35,9 @@ class FocusSessionCompletionUiTest {
             .performScrollTo()
             .performClick()
 
-        // The app stays in the foreground while the production countdown runs.
-        Thread.sleep(65_000L)
+        // Advance Compose's test clock so the real LaunchedEffect countdown and
+        // its coroutine delays run deterministically without sleeping the test thread.
+        composeRule.mainClock.advanceTimeBy(65_000L)
 
         composeRule.onNodeWithText("Habits").performClick()
         composeRule.waitUntil(10_000L) {
