@@ -10,6 +10,9 @@
       "build_tools": "37.0.0",
       "extra_packages": "platform-tools",
       "disable_openjdk_installation": true
+    },
+    "ghcr.io/devcontainers/features/sshd:1": {
+      "version": "latest"
     }
   },
   "customizations": {
