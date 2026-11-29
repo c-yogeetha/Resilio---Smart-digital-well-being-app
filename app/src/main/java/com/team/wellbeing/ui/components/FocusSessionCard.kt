@@ -14,7 +14,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,17 +27,22 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.team.wellbeing.data.FocusSessionTimer
+import kotlin.math.roundToInt
 
 @Composable
 fun FocusSessionCard(
     remainingMillis: Long,
+    durationMinutes: Int,
     isRunning: Boolean,
+    onDurationChange: (Int) -> Unit,
     onToggle: () -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val progress = FocusSessionTimer.progress(remainingMillis)
+    val totalDurationMillis = FocusSessionTimer.durationMillis(durationMinutes)
+    val progress = FocusSessionTimer.progress(remainingMillis, totalDurationMillis)
     val isComplete = remainingMillis <= 0L
+    val isPaused = remainingMillis < totalDurationMillis && !isComplete
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -59,8 +66,8 @@ fun FocusSessionCard(
                     when {
                         isRunning -> "IN PROGRESS"
                         isComplete -> "COMPLETED"
-                        remainingMillis < FocusSessionTimer.DEFAULT_DURATION_MILLIS -> "PAUSED"
-                        else -> "25-MIN BLOCK"
+                        isPaused -> "PAUSED"
+                        else -> "$durationMinutes-MIN BLOCK"
                     },
                     color = ResilioMuted,
                     fontSize = 9.sp,
@@ -88,13 +95,59 @@ fun FocusSessionCard(
                         .background(ResilioPurple, CircleShape)
                 )
             }
-            Spacer(Modifier.height(10.dp))
+
+            if (!isRunning) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "SESSION LENGTH · $durationMinutes MIN",
+                    color = ResilioLavender,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(3, 5, 10, 25).forEach { minutes ->
+                        FilterChip(
+                            selected = durationMinutes == minutes,
+                            onClick = { onDurationChange(minutes) },
+                            label = { Text("$minutes min", fontSize = 10.sp) }
+                        )
+                    }
+                }
+                Slider(
+                    value = durationMinutes.toFloat(),
+                    onValueChange = { onDurationChange(it.roundToInt()) },
+                    valueRange = FocusSessionTimer.MIN_DURATION_MINUTES.toFloat()..
+                        FocusSessionTimer.MAX_DURATION_MINUTES.toFloat(),
+                    steps = FocusSessionTimer.MAX_DURATION_MINUTES -
+                        FocusSessionTimer.MIN_DURATION_MINUTES - 1
+                )
+                Text(
+                    "Choose a preset or adjust from 1 to 60 minutes. You can change the length while paused.",
+                    color = ResilioMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            } else {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Your focus block is running. Pause it to change its duration.",
+                    color = ResilioMuted,
+                    fontSize = 10.sp
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
             Text(
                 when {
                     isRunning -> "Keep your attention on one task. You can pause at any time."
                     isComplete -> "Nice work. Your Focus Session habit has been marked complete for today."
-                    remainingMillis < FocusSessionTimer.DEFAULT_DURATION_MILLIS -> "Your session is paused. Resume when you are ready."
-                    else -> "Set one task aside and give it 25 minutes of focused attention."
+                    isPaused -> "Your session is paused. Resume when you are ready."
+                    else -> "Choose one task and give it a focused block of time."
                 },
                 color = ResilioMuted,
                 fontSize = 11.sp,
@@ -119,8 +172,8 @@ fun FocusSessionCard(
                         when {
                             isRunning -> "Pause"
                             isComplete -> "Start again"
-                            remainingMillis < FocusSessionTimer.DEFAULT_DURATION_MILLIS -> "Resume"
-                            else -> "Start 25 min"
+                            isPaused -> "Resume"
+                            else -> "Start $durationMinutes min"
                         },
                         fontWeight = FontWeight.Bold
                     )

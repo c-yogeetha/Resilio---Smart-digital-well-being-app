@@ -57,6 +57,9 @@ fun DashboardScreen() {
     val todayKey = remember { localDateKey() }
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var focusDurationMinutes by rememberSaveable {
+        mutableIntStateOf(FocusSessionTimer.DEFAULT_DURATION_MINUTES)
+    }
     var focusRemainingMillis by rememberSaveable {
         mutableStateOf(FocusSessionTimer.DEFAULT_DURATION_MILLIS)
     }
@@ -75,35 +78,44 @@ fun DashboardScreen() {
     var insights by remember { mutableStateOf(WellbeingInsights.empty()) }
     var completedHabitIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showDeleteDataConfirmation by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
 
     fun refreshDashboard(saveUsageSnapshot: Boolean = true) {
+        if (isRefreshing) return
         coroutineScope.launch {
-            val refreshed = withContext(Dispatchers.IO) {
-                val usage = UsageStatsRepository.getTodaySnapshot(context.applicationContext)
-                if (saveUsageSnapshot && usage.hasUsageAccess) {
-                    database.saveUsageSnapshot(
-                        DailyUsageSnapshot(
-                            dateKey = todayKey,
-                            totalForegroundMillis = usage.totalForegroundMillis,
-                            appsWithUsage = usage.appsWithUsage,
-                            sampledAtMillis = System.currentTimeMillis()
+            isRefreshing = true
+            try {
+                val refreshed = withContext(Dispatchers.IO) {
+                    val usage = UsageStatsRepository.getTodaySnapshot(context.applicationContext)
+                    if (saveUsageSnapshot && usage.hasUsageAccess) {
+                        database.saveUsageSnapshot(
+                            DailyUsageSnapshot(
+                                dateKey = todayKey,
+                                totalForegroundMillis = usage.totalForegroundMillis,
+                                appsWithUsage = usage.appsWithUsage,
+                                sampledAtMillis = System.currentTimeMillis()
+                            )
                         )
+                    }
+
+                    val historyStart = localDateKey(
+                        System.currentTimeMillis() - 13L * 24L * 60L * 60L * 1000L
+                    )
+                    val history = database.getRecentWellbeingRecords(historyStart)
+                    DashboardRefreshState(
+                        checkIn = database.getCheckIn(todayKey),
+                        usage = usage,
+                        insights = WellbeingAnalyzer.analyze(history),
+                        completedHabitIds = database.getCompletedHabitIds(todayKey)
                     )
                 }
-
-                val historyStart = localDateKey(System.currentTimeMillis() - 13L * 24L * 60L * 60L * 1000L)
-                val history = database.getRecentWellbeingRecords(historyStart)
-                DashboardRefreshState(
-                    checkIn = database.getCheckIn(todayKey),
-                    usage = usage,
-                    insights = WellbeingAnalyzer.analyze(history),
-                    completedHabitIds = database.getCompletedHabitIds(todayKey)
-                )
+                todayCheckIn = refreshed.checkIn
+                screenTime = refreshed.usage
+                insights = refreshed.insights
+                completedHabitIds = refreshed.completedHabitIds
+            } finally {
+                isRefreshing = false
             }
-            todayCheckIn = refreshed.checkIn
-            screenTime = refreshed.usage
-            insights = refreshed.insights
-            completedHabitIds = refreshed.completedHabitIds
         }
     }
 
@@ -322,7 +334,13 @@ fun DashboardScreen() {
             Spacer(Modifier.height(22.dp))
             FocusSessionCard(
                 remainingMillis = focusRemainingMillis,
+                durationMinutes = focusDurationMinutes,
                 isRunning = focusIsRunning,
+                onDurationChange = { minutes ->
+                    focusDurationMinutes = minutes
+                    focusRemainingMillis = FocusSessionTimer.durationMillis(minutes)
+                    focusDeadlineElapsedMillis = 0L
+                },
                 onToggle = {
                     if (focusIsRunning) {
                         focusRemainingMillis = FocusSessionTimer.remainingMillis(
@@ -332,7 +350,7 @@ fun DashboardScreen() {
                         focusIsRunning = false
                     } else {
                         val duration = if (focusRemainingMillis <= 0L) {
-                            FocusSessionTimer.DEFAULT_DURATION_MILLIS
+                            FocusSessionTimer.durationMillis(focusDurationMinutes)
                         } else {
                             focusRemainingMillis
                         }
@@ -343,13 +361,35 @@ fun DashboardScreen() {
                 },
                 onReset = {
                     focusIsRunning = false
-                    focusRemainingMillis = FocusSessionTimer.DEFAULT_DURATION_MILLIS
+                    focusRemainingMillis = FocusSessionTimer.durationMillis(focusDurationMinutes)
                     focusDeadlineElapsedMillis = 0L
                 }
             )
 
             Spacer(Modifier.height(26.dp))
-            SectionHeading("Today's snapshot")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "TODAY'S SNAPSHOT",
+                    color = ResilioMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp
+                )
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = { refreshDashboard() },
+                    enabled = !isRefreshing
+                ) {
+                    Text(
+                        if (isRefreshing) "Refreshing…" else "Refresh",
+                        color = ResilioLavender,
+                        fontSize = 12.sp
+                    )
+                }
+            }
             Spacer(Modifier.height(13.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(

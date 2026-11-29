@@ -344,7 +344,10 @@ internal fun HabitsScreen(
 
         HabitCatalog.all.forEach { habit ->
             val completed = habit.id in completedHabitIds
-            Surface(color = ResilioPanel, shape = RoundedCornerShape(18.dp)) {
+            Surface(
+                color = if (habit.id == "focused_session") ResilioPanelAlt else ResilioPanel,
+                shape = RoundedCornerShape(18.dp)
+            ) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
@@ -356,6 +359,16 @@ internal fun HabitsScreen(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                        if (habit.id == "focused_session") {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "LINKED TO HOME FOCUS TIMER",
+                                color = ResilioLavender,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp
+                            )
+                        }
                         Spacer(Modifier.height(4.dp))
                         Text(habit.description, color = ResilioMuted, fontSize = 11.sp, lineHeight = 16.sp)
                         Spacer(Modifier.height(6.dp))

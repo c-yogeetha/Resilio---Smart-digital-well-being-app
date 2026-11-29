@@ -15,6 +15,14 @@ class HabitTrackingTest {
     }
 
     @Test
+    fun focusSessionHabitIsClearlyLinkedToHomeTimer() {
+        val focusHabit = HabitCatalog.all.first { it.id == "focused_session" }
+        assertTrue(focusHabit.title.contains("focus", ignoreCase = true))
+        assertTrue(focusHabit.description.contains("timer", ignoreCase = true))
+        assertTrue(focusHabit.description.contains("finishes", ignoreCase = true))
+    }
+
+    @Test
     fun everyHabitHasUserFacingGuidance() {
         assertFalse(HabitCatalog.all.isEmpty())
         HabitCatalog.all.forEach { habit ->

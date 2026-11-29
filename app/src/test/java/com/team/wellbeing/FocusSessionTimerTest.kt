@@ -27,6 +27,17 @@ class FocusSessionTimerTest {
     }
 
     @Test
+    fun supportsThreeMinuteTestDuration() {
+        assertEquals(180_000L, FocusSessionTimer.durationMillis(3))
+    }
+
+    @Test
+    fun customDurationIsClampedToSupportedRange() {
+        assertEquals(60_000L, FocusSessionTimer.durationMillis(0))
+        assertEquals(3_600_000L, FocusSessionTimer.durationMillis(120))
+    }
+
+    @Test
     fun calculatesRemainingTimeFromMonotonicDeadline() {
         assertEquals(
             12_000L,
