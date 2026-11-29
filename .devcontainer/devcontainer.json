@@ -1,15 +1,15 @@
 {
   "name": "Resilio Android Development",
-  "image": "mcr.microsoft.com/devcontainers/java:1-17-bookworm",
   "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "17",
+      "jdkDistro": "tem"
+    },
     "ghcr.io/nordcominc/devcontainer-features/android-sdk:2": {
       "platform": "37.0",
       "build_tools": "37.0.0",
       "extra_packages": "platform-tools",
       "disable_openjdk_installation": true
-    },
-    "ghcr.io/devcontainers/features/sshd:1": {
-      "version": "latest"
     }
   },
   "customizations": {
@@ -25,7 +25,5 @@
       }
     }
   },
-  "postCreateCommand": "bash .devcontainer/post-create.sh",
-  "postStartCommand": "sudo /etc/init.d/ssh start || sudo /usr/sbin/sshd || true",
-  "remoteUser": "vscode"
+  "postCreateCommand": "bash .devcontainer/post-create.sh"
 }
