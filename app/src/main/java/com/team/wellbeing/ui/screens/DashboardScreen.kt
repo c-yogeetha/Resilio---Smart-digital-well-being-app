@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -262,7 +261,6 @@ fun DashboardScreen(
             )
             else -> Column(
                 Modifier.fillMaxSize().background(ResilioBlack).verticalScroll(rememberScrollState())
-                    .testTag("home-content-scroll")
                     .padding(horizontal = 20.dp).padding(innerPadding)
             ) {
             Spacer(Modifier.height(18.dp))
@@ -378,10 +376,6 @@ fun DashboardScreen(
                     focusDeadlineElapsedMillis = 0L
                 },
                 onToggle = {
-                    Log.d(
-                        "ResilioFocus",
-                        "Focus toggle pressed: running=$focusIsRunning, remaining=$focusRemainingMillis, duration=$focusDurationMinutes"
-                    )
                     if (focusIsRunning) {
                         focusRemainingMillis = FocusSessionTimer.remainingMillis(
                             deadlineElapsedMillis = focusDeadlineElapsedMillis,

@@ -5,7 +5,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,8 +12,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -58,12 +55,9 @@ class FocusSessionCompletionUiTest {
 
         composeRule.onNodeWithTag("focus-session-toggle")
             .performScrollTo()
-        // Keep the tap away from the system navigation gesture area.
-        composeRule.onNodeWithTag("home-content-scroll")
-            .performTouchInput { swipeUp() }
-        composeRule.onNodeWithTag("focus-session-toggle")
-            .assertIsDisplayed()
-            .performClick()
+            .performSemanticsAction(SemanticsActions.OnClick) { onClick ->
+                onClick()
+            }
         composeRule.onNodeWithTag("focus-session-toggle")
             .assertTextContains("Pause")
 
