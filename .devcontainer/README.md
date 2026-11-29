@@ -53,9 +53,9 @@ Open **Terminal → Run Task** and select one of:
 
 This setup is designed to offload code editing, Gradle builds, unit tests and lint from the laptop. It opens in browser-based VS Code; it does **not** install the Android Studio desktop GUI.
 
-A Codespace does not automatically provide a hardware-accelerated Android emulator or access to a USB-connected phone. Android instrumentation tests are compiled in the default verification task, but running them still requires a supported emulator or connected device.
+A Codespace does not automatically provide a hardware-accelerated Android emulator or access to a USB-connected phone. GitHub Actions runs the Android instrumentation suite on a hosted emulator, so routine device-side regression tests do not need to run on your laptop.
 
-For UI validation, install the generated APK on a physical phone, or use a separate supported cloud-device testing service.
+Physical-phone validation is still required for hardware-specific behaviour, OEM Usage Access differences and final real-device UX.
 
 ## Stop the Codespace when finished
 
