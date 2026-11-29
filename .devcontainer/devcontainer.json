@@ -1,0 +1,27 @@
+{
+  "name": "Resilio Android Development",
+  "image": "mcr.microsoft.com/devcontainers/java:1-17-bookworm",
+  "features": {
+    "ghcr.io/nordcominc/devcontainer-features/android-sdk:2": {
+      "platform": "37",
+      "build_tools": "37.0.0",
+      "extra_packages": "platform-tools",
+      "disable_openjdk_installation": true
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "fwcd.kotlin",
+        "vscjava.vscode-java-pack"
+      ],
+      "settings": {
+        "java.configuration.updateBuildConfiguration": "automatic",
+        "files.trimTrailingWhitespace": true,
+        "editor.formatOnSave": false
+      }
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "remoteUser": "vscode"
+}
