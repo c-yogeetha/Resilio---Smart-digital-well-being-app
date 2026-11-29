@@ -2,6 +2,7 @@ package com.team.wellbeing.ui.screens
 
 import android.content.Intent
 import android.os.SystemClock
+import android.util.Log
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -179,7 +180,11 @@ fun DashboardScreen() {
                         // SQLite so the Habits UI reflects the stored completion.
                         val savedIds = withContext(Dispatchers.IO) {
                             database.setHabitCompleted(todayKey, "focused_session", true)
-                            database.getCompletedHabitIds(todayKey)
+                            database.getCompletedHabitIds(todayKey).also { persistedIds ->
+                                check("focused_session" in persistedIds) {
+                                    "Focus-session completion was not persisted to the local database."
+                                }
+                            }
                         }
                         completedHabitIds = savedIds
                         Toast.makeText(
@@ -188,6 +193,7 @@ fun DashboardScreen() {
                             Toast.LENGTH_LONG
                         ).show()
                     } catch (exception: Exception) {
+                        Log.e("ResilioFocus", "Failed to persist automatic focus-session completion.", exception)
                         Toast.makeText(
                             context,
                             "Session finished, but the habit could not be saved. Open Habits and retry.",
