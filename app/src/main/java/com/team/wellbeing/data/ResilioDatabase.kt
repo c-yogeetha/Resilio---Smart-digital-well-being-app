@@ -15,11 +15,15 @@ class ResilioDatabase(context: Context) :
     override fun onCreate(db: SQLiteDatabase) {
         createCheckInsTable(db)
         createDailyUsageTable(db)
+        createHabitCompletionsTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             createDailyUsageTable(db)
+        }
+        if (oldVersion < 3) {
+            createHabitCompletionsTable(db)
         }
     }
 
@@ -48,6 +52,60 @@ class ResilioDatabase(context: Context) :
             )
             """.trimIndent()
         )
+    }
+
+    private fun createHabitCompletionsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_HABIT_COMPLETIONS (
+                $COLUMN_DATE_KEY TEXT NOT NULL,
+                $COLUMN_HABIT_ID TEXT NOT NULL,
+                $COLUMN_HABIT_COMPLETED_AT INTEGER NOT NULL,
+                PRIMARY KEY ($COLUMN_DATE_KEY, $COLUMN_HABIT_ID)
+            )
+            """.trimIndent()
+        )
+    }
+
+    /** Returns the habit IDs completed for the requested local calendar day. */
+    fun getCompletedHabitIds(dateKey: String): Set<String> =
+        readableDatabase.query(
+            TABLE_HABIT_COMPLETIONS,
+            arrayOf(COLUMN_HABIT_ID),
+            "$COLUMN_DATE_KEY = ?",
+            arrayOf(dateKey),
+            null,
+            null,
+            null
+        ).use { cursor ->
+            buildSet {
+                while (cursor.moveToNext()) {
+                    add(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_HABIT_ID)))
+                }
+            }
+        }
+
+    /** Upserts a completion or removes it when the user unticks the habit. */
+    fun setHabitCompleted(dateKey: String, habitId: String, completed: Boolean) {
+        if (completed) {
+            val values = ContentValues().apply {
+                put(COLUMN_DATE_KEY, dateKey)
+                put(COLUMN_HABIT_ID, habitId)
+                put(COLUMN_HABIT_COMPLETED_AT, System.currentTimeMillis())
+            }
+            writableDatabase.insertWithOnConflict(
+                TABLE_HABIT_COMPLETIONS,
+                null,
+                values,
+                SQLiteDatabase.CONFLICT_REPLACE
+            )
+        } else {
+            writableDatabase.delete(
+                TABLE_HABIT_COMPLETIONS,
+                "$COLUMN_DATE_KEY = ? AND $COLUMN_HABIT_ID = ?",
+                arrayOf(dateKey, habitId)
+            )
+        }
     }
 
     fun saveCheckIn(checkIn: DailyCheckIn) {
@@ -161,10 +219,11 @@ class ResilioDatabase(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "resilio_local.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
 
         private const val TABLE_CHECK_INS = "daily_check_ins"
         private const val TABLE_DAILY_USAGE = "daily_usage"
+        private const val TABLE_HABIT_COMPLETIONS = "habit_completions"
 
         private const val COLUMN_DATE_KEY = "date_key"
         private const val COLUMN_STRESS = "stress_level"
@@ -175,5 +234,7 @@ class ResilioDatabase(context: Context) :
         private const val COLUMN_SCREEN_TIME_MILLIS = "screen_time_millis"
         private const val COLUMN_APPS_WITH_USAGE = "apps_with_usage"
         private const val COLUMN_SAMPLED_AT = "sampled_at_millis"
+        private const val COLUMN_HABIT_ID = "habit_id"
+        private const val COLUMN_HABIT_COMPLETED_AT = "completed_at_millis"
     }
 }

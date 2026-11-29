@@ -77,6 +77,31 @@ class ExampleInstrumentedTest {
         }
     }
 
+
+    @Test
+    fun habitCompletionsAreSavedPerDayAndCanBeUndone() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ResilioDatabase(context)
+        val today = "instrumented-habit-today-${System.currentTimeMillis()}"
+        val anotherDay = "instrumented-habit-other-${System.currentTimeMillis()}"
+        val habitId = "phone_free_pause"
+
+        try {
+            database.setHabitCompleted(today, habitId, true)
+            assertEquals(setOf(habitId), database.getCompletedHabitIds(today))
+            assertEquals(emptySet<String>(), database.getCompletedHabitIds(anotherDay))
+
+            // Saving the same completion again must not create duplicates.
+            database.setHabitCompleted(today, habitId, true)
+            assertEquals(setOf(habitId), database.getCompletedHabitIds(today))
+
+            database.setHabitCompleted(today, habitId, false)
+            assertEquals(emptySet<String>(), database.getCompletedHabitIds(today))
+        } finally {
+            database.close()
+        }
+    }
+
     @Test
     fun resavingUsageForADayReplacesTheAggregateInsteadOfDuplicatingIt() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

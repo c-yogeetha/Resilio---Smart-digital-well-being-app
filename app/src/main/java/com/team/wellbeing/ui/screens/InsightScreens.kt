@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.team.wellbeing.data.HabitCatalog
 import com.team.wellbeing.data.WellbeingInsights
 import com.team.wellbeing.data.WellbeingRecommendation
 import com.team.wellbeing.data.UsageStatsRepository
@@ -138,8 +141,13 @@ internal fun InsightsScreen(
 @Composable
 internal fun HabitsScreen(
     insights: WellbeingInsights,
+    completedHabitIds: Set<String>,
+    onHabitCheckedChange: (habitId: String, completed: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val completedCount = HabitCatalog.all.count { it.id in completedHabitIds }
+    val progress = completedCount.toFloat() / HabitCatalog.all.size.coerceAtLeast(1)
+
     Column(
         modifier
             .fillMaxSize()
@@ -150,11 +158,91 @@ internal fun HabitsScreen(
         Spacer(Modifier.height(18.dp))
         Text("SMALL, PRACTICAL EXPERIMENTS", color = ResilioPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         Spacer(Modifier.height(8.dp))
-        Text("Your next steps", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Your daily habits", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("Suggestions are generated on your device from the recent data you choose to record.", color = ResilioMuted, fontSize = 12.sp, lineHeight = 18.sp)
-        Spacer(Modifier.height(22.dp))
+        Text(
+            "Choose small actions that fit your day. Your progress is saved only on this device.",
+            color = ResilioMuted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp
+        )
 
+        Spacer(Modifier.height(20.dp))
+        Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Text("TODAY'S PROGRESS", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text("$completedCount / ${HabitCatalog.all.size}", color = ResilioWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(8.dp)
+                        .background(ResilioPanel, RoundedCornerShape(50))
+                ) {
+                    Box(
+                        Modifier.fillMaxHeight().fillMaxWidth(progress)
+                            .background(ResilioPurple, RoundedCornerShape(50))
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (completedCount == HabitCatalog.all.size) "All done for today. Nice work."
+                    else "No streak pressure. Complete what feels useful today.",
+                    color = ResilioMuted,
+                    fontSize = 10.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Text("DAILY PRACTICES", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Spacer(Modifier.height(10.dp))
+
+        HabitCatalog.all.forEach { habit ->
+            val completed = habit.id in completedHabitIds
+            Surface(color = ResilioPanel, shape = RoundedCornerShape(18.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            habit.title,
+                            color = if (completed) ResilioLavender else ResilioWhite,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(habit.description, color = ResilioMuted, fontSize = 11.sp, lineHeight = 16.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (completed) "COMPLETED TODAY" else "SUGGESTED · ${habit.suggestedDuration}",
+                            color = ResilioPurple,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+                    Checkbox(
+                        checked = completed,
+                        onCheckedChange = { checked -> onHabitCheckedChange(habit.id, checked) },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = ResilioPurple,
+                            uncheckedColor = ResilioMuted
+                        )
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text("BASED ON YOUR RECENT CHECK-INS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(10.dp))
         insights.recommendations.forEachIndexed { index, recommendation ->
             RecommendationCard(recommendation, index + 1)
             Spacer(Modifier.height(12.dp))
@@ -162,7 +250,7 @@ internal fun HabitsScreen(
 
         Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(18.dp)) {
             Text(
-                "These are optional habit experiments, not medical advice. Keep what feels useful and ignore what does not fit your routine.",
+                "These are optional habit experiments, not medical advice. Untick a habit to undo today's completion. Your daily progress is stored locally.",
                 modifier = Modifier.padding(16.dp),
                 color = ResilioMuted,
                 fontSize = 11.sp,
@@ -196,6 +284,7 @@ internal fun ProfileScreen(
                 PrivacyRow("App names", "Resilio stores aggregate screen-time totals only, not individual package names.")
                 PrivacyRow("Sleep", "Sleep duration and quality are entered by you; they are not automatically detected.")
                 PrivacyRow("Analysis", "Pattern comparisons and recommendations are calculated locally from saved records.")
+                PrivacyRow("Habits", "Daily habit completions are stored locally by date and are not uploaded.")
                 PrivacyRow("Data sharing", "This version does not upload these records to a Resilio server.")
             }
         }

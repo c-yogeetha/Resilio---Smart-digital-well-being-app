@@ -36,6 +36,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+private data class DashboardRefreshState(
+    val checkIn: DailyCheckIn?,
+    val usage: ScreenTimeSnapshot,
+    val insights: WellbeingInsights,
+    val completedHabitIds: Set<String>
+)
+
 @Composable
 fun DashboardScreen() {
     val context = LocalContext.current
@@ -55,6 +62,7 @@ fun DashboardScreen() {
         mutableStateOf(ScreenTimeSnapshot(hasUsageAccess = false))
     }
     var insights by remember { mutableStateOf(WellbeingInsights.empty()) }
+    var completedHabitIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     fun refreshDashboard() {
         coroutineScope.launch {
@@ -73,15 +81,17 @@ fun DashboardScreen() {
 
                 val historyStart = localDateKey(System.currentTimeMillis() - 13L * 24L * 60L * 60L * 1000L)
                 val history = database.getRecentWellbeingRecords(historyStart)
-                Triple(
-                    database.getCheckIn(todayKey),
-                    usage,
-                    WellbeingAnalyzer.analyze(history)
+                DashboardRefreshState(
+                    checkIn = database.getCheckIn(todayKey),
+                    usage = usage,
+                    insights = WellbeingAnalyzer.analyze(history),
+                    completedHabitIds = database.getCompletedHabitIds(todayKey)
                 )
             }
-            todayCheckIn = refreshed.first
-            screenTime = refreshed.second
-            insights = refreshed.third
+            todayCheckIn = refreshed.checkIn
+            screenTime = refreshed.usage
+            insights = refreshed.insights
+            completedHabitIds = refreshed.completedHabitIds
         }
     }
 
@@ -120,7 +130,21 @@ fun DashboardScreen() {
     ) { innerPadding ->
         when (selectedTab) {
             1 -> InsightsScreen(insights, Modifier.padding(innerPadding))
-            2 -> HabitsScreen(insights, Modifier.padding(innerPadding))
+            2 -> HabitsScreen(
+                insights = insights,
+                completedHabitIds = completedHabitIds,
+                onHabitCheckedChange = { habitId, completed ->
+                    completedHabitIds = if (completed) {
+                        completedHabitIds + habitId
+                    } else {
+                        completedHabitIds - habitId
+                    }
+                    coroutineScope.launch(Dispatchers.IO) {
+                        database.setHabitCompleted(todayKey, habitId, completed)
+                    }
+                },
+                modifier = Modifier.padding(innerPadding)
+            )
             3 -> ProfileScreen(insights, Modifier.padding(innerPadding))
             else -> Column(
                 Modifier.fillMaxSize().background(ResilioBlack).verticalScroll(rememberScrollState())
