@@ -1,5 +1,9 @@
 package com.team.wellbeing
 
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -10,21 +14,38 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.team.wellbeing.ui.screens.DashboardScreen
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicLong
 
 @RunWith(AndroidJUnit4::class)
 class FocusSessionCompletionUiTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun finishingOneMinuteFocusSessionAutomaticallyChecksHabit() {
+    fun finishingFocusSessionAutomaticallyChecksHabit() {
+        val fakeElapsedRealtime = AtomicLong(10_000L)
+
+        composeRule.setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFFAA7BFF),
+                    secondary = Color(0xFFD0B8FF),
+                    background = Color(0xFF09080D),
+                    surface = Color(0xFF17131F),
+                    onBackground = Color(0xFFF7F3FF),
+                    onSurface = Color(0xFFF7F3FF)
+                )
+            ) {
+                DashboardScreen(focusNowElapsedMillis = fakeElapsedRealtime::get)
+            }
+        }
         composeRule.waitForIdle()
 
-        // Use the slider's minimum supported duration so this test exercises the
-        // real countdown and database write without taking several minutes.
+        // Select the shortest production duration, then start the real UI timer.
         composeRule.onNodeWithTag("focus-duration-slider")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
@@ -34,17 +55,21 @@ class FocusSessionCompletionUiTest {
         composeRule.onNodeWithText("Start 1 min")
             .performScrollTo()
             .performClick()
+        composeRule.onNodeWithText("IN PROGRESS").assertExists()
 
-        // Advance Compose's test clock so the real LaunchedEffect countdown and
-        // its coroutine delays run deterministically without sleeping the test thread.
-        composeRule.mainClock.advanceTimeBy(65_000L)
-
-        composeRule.onNodeWithText("Habits").performClick()
-        composeRule.waitUntil(10_000L) {
-            composeRule.onAllNodesWithText("COMPLETED TODAY")
+        // Advance the injected monotonic clock past the deadline. The real
+        // LaunchedEffect polling loop detects expiry and writes to SQLite.
+        fakeElapsedRealtime.addAndGet(60_000L)
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithText("COMPLETED")
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
+        composeRule.onNodeWithText("Habits").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithText("COMPLETED TODAY")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("habit-focused_session-checkbox").assertIsOn()
     }
 }

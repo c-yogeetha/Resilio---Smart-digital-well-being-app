@@ -51,7 +51,9 @@ private data class DashboardRefreshState(
 )
 
 @Composable
-fun DashboardScreen() {
+fun DashboardScreen(
+    focusNowElapsedMillis: () -> Long = { SystemClock.elapsedRealtime() }
+) {
     val context = LocalContext.current
     val database = remember { ResilioDatabase(context.applicationContext) }
     val coroutineScope = rememberCoroutineScope()
@@ -170,7 +172,7 @@ fun DashboardScreen() {
             while (true) {
                 val remaining = FocusSessionTimer.remainingMillis(
                     deadlineElapsedMillis = focusDeadlineElapsedMillis,
-                    nowElapsedMillis = SystemClock.elapsedRealtime()
+                    nowElapsedMillis = focusNowElapsedMillis()
                 )
                 focusRemainingMillis = remaining
 
@@ -377,7 +379,7 @@ fun DashboardScreen() {
                     if (focusIsRunning) {
                         focusRemainingMillis = FocusSessionTimer.remainingMillis(
                             deadlineElapsedMillis = focusDeadlineElapsedMillis,
-                            nowElapsedMillis = SystemClock.elapsedRealtime()
+                            nowElapsedMillis = focusNowElapsedMillis()
                         )
                         focusIsRunning = false
                     } else {
@@ -387,7 +389,7 @@ fun DashboardScreen() {
                             focusRemainingMillis
                         }
                         focusRemainingMillis = duration
-                        focusDeadlineElapsedMillis = SystemClock.elapsedRealtime() + duration
+                        focusDeadlineElapsedMillis = focusNowElapsedMillis() + duration
                         focusIsRunning = true
                     }
                 },
