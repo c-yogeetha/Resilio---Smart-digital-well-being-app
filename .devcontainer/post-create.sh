@@ -10,6 +10,12 @@ fi
 
 echo "Android SDK manager:"
 sdkmanager --version
+
+if ! command -v sshd >/dev/null 2>&1; then
+  echo "ERROR: OpenSSH server is missing; Codespaces remote shell access cannot be enabled." >&2
+  exit 1
+fi
+echo "OpenSSH server binary: $(command -v sshd)"
 echo "Installed Android SDK packages:"
 sdkmanager --list_installed
 
