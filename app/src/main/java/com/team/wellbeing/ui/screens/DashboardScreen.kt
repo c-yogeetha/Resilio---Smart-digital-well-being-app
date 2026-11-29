@@ -303,7 +303,7 @@ fun DashboardScreen() {
                         },
                         detail = if (screenTime.hasUsageAccess) {
                             if (screenTime.appsWithUsage > 0) {
-                                "Across ${screenTime.appsWithUsage} apps today"
+                                "Foreground app time · ${screenTime.appsWithUsage} apps used"
                             } else {
                                 "No usage recorded yet"
                             }
