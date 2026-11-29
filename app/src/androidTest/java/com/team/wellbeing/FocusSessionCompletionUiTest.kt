@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -55,6 +57,11 @@ class FocusSessionCompletionUiTest {
 
         composeRule.onNodeWithTag("focus-session-toggle")
             .performScrollTo()
+        // Keep the tap away from the system navigation gesture area.
+        composeRule.onNodeWithTag("home-content-scroll")
+            .performTouchInput { swipeUp() }
+        composeRule.onNodeWithTag("focus-session-toggle")
+            .assertIsDisplayed()
             .performClick()
         composeRule.onNodeWithTag("focus-session-toggle")
             .assertTextContains("Pause")
