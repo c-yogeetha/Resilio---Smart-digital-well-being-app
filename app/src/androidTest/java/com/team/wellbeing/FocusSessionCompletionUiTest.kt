@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -55,16 +56,14 @@ class FocusSessionCompletionUiTest {
         composeRule.onNodeWithTag("focus-session-toggle")
             .performScrollTo()
             .performClick()
-        composeRule.waitUntil(3_000L) {
-            composeRule.onAllNodesWithText("IN PROGRESS")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.onNodeWithTag("focus-session-toggle")
+            .assertTextContains("Pause")
 
         // Advance the injected monotonic clock past the deadline. The real
         // LaunchedEffect polling loop detects expiry and writes to SQLite.
         fakeElapsedRealtime.addAndGet(60_000L)
         composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodesWithText("COMPLETED")
+            composeRule.onAllNodesWithText("Start again")
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
