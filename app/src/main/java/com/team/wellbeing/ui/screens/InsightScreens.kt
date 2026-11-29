@@ -22,6 +22,7 @@ import com.team.wellbeing.data.WellbeingInsights
 import com.team.wellbeing.data.WellbeingRecommendation
 import com.team.wellbeing.data.UsageStatsRepository
 import com.team.wellbeing.data.formatSleepDuration
+import com.team.wellbeing.data.recentCheckInRecords
 import com.team.wellbeing.ui.components.ResilioBlack
 import com.team.wellbeing.ui.components.ResilioLavender
 import com.team.wellbeing.ui.components.ResilioMuted
@@ -96,6 +97,9 @@ internal fun InsightsScreen(
 
         Spacer(Modifier.height(20.dp))
         WeeklyScreenTimeChart(insights.records)
+
+        Spacer(Modifier.height(14.dp))
+        CheckInTrendChart(insights.records)
 
         Spacer(Modifier.height(18.dp))
         Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
@@ -178,6 +182,99 @@ private fun WeeklyScreenTimeChart(records: List<com.team.wellbeing.data.DailyWel
                 Text("Bars compare your recorded daily totals; they are not a target or limit.", color = ResilioMuted, fontSize = 9.sp, lineHeight = 14.sp)
             }
         }
+    }
+}
+
+@Composable
+private fun CheckInTrendChart(records: List<com.team.wellbeing.data.DailyWellbeingRecord>) {
+    val days = recentCheckInRecords(records)
+
+    Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Text("SLEEP & STRESS TREND", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Spacer(Modifier.height(4.dp))
+            Text("Your last ${days.size} check-in days", color = ResilioMuted, fontSize = 10.sp)
+            Spacer(Modifier.height(14.dp))
+
+            if (days.isEmpty()) {
+                Text(
+                    "Your sleep and stress trend will appear after you save a daily check-in.",
+                    color = ResilioMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp
+                )
+            } else {
+                days.forEach { day ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Text(
+                            day.dateKey.takeLast(5),
+                            modifier = Modifier.width(42.dp),
+                            color = ResilioMuted,
+                            fontSize = 9.sp
+                        )
+                        Column(Modifier.weight(1f)) {
+                            TrendMetricRow(
+                                label = "Sleep",
+                                value = day.sleepMinutes?.let { formatSleepDuration(it) } ?: "—",
+                                fraction = day.sleepMinutes?.let { (it / (12f * 60f)).coerceIn(0f, 1f) },
+                                barColor = ResilioPurple
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            TrendMetricRow(
+                                label = "Stress",
+                                value = day.stressLevel?.let { "$it/10" } ?: "—",
+                                fraction = day.stressLevel?.let { (it / 10f).coerceIn(0f, 1f) },
+                                barColor = ResilioLavender
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(11.dp))
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Sleep bars use a 0–12 hour scale. Stress is your self-reported 1–10 rating; these values are not predictions.",
+                    color = ResilioMuted,
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendMetricRow(
+    label: String,
+    value: String,
+    fraction: Float?,
+    barColor: androidx.compose.ui.graphics.Color
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        Text(label, modifier = Modifier.width(38.dp), color = ResilioMuted, fontSize = 8.sp)
+        Box(
+            Modifier.weight(1f).height(7.dp)
+                .background(ResilioPanelAlt, RoundedCornerShape(50))
+        ) {
+            if (fraction != null) {
+                Box(
+                    Modifier.fillMaxHeight().fillMaxWidth(fraction)
+                        .background(barColor, RoundedCornerShape(50))
+                )
+            }
+        }
+        Text(
+            value,
+            modifier = Modifier.width(42.dp),
+            color = ResilioWhite,
+            fontSize = 8.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End
+        )
     }
 }
 

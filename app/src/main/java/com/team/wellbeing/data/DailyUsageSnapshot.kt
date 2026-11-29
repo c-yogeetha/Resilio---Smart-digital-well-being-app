@@ -17,6 +17,20 @@ data class DailyWellbeingRecord(
     val sleepQuality: Int?
 )
 
+/** Most recent dates containing at least one self-reported check-in value, oldest first. */
+fun recentCheckInRecords(
+    records: List<DailyWellbeingRecord>,
+    limit: Int = 7
+): List<DailyWellbeingRecord> {
+    if (limit <= 0) return emptyList()
+    return records
+        .filter { it.sleepMinutes != null || it.stressLevel != null || it.sleepQuality != null }
+        .distinctBy { it.dateKey }
+        .sortedByDescending { it.dateKey }
+        .take(limit)
+        .reversed()
+}
+
 data class WellbeingRecommendation(
     val title: String,
     val explanation: String,
