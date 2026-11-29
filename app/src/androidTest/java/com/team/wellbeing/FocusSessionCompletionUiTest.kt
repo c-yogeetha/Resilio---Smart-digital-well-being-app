@@ -9,7 +9,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -56,7 +55,6 @@ class FocusSessionCompletionUiTest {
         composeRule.onNodeWithTag("focus-session-toggle")
             .performScrollTo()
             .performClick()
-        composeRule.onRoot().printToLog("FOCUS_UI_AFTER_TOGGLE")
         composeRule.waitUntil(3_000L) {
             composeRule.onAllNodesWithText("IN PROGRESS")
                 .fetchSemanticsNodes().isNotEmpty()
