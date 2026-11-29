@@ -1,708 +1,84 @@
-package com.team.wellbeing.ui.screens
+package com.team.wellbeing
 
-import android.content.Intent
-import android.os.SystemClock
-import android.util.Log
-import android.provider.Settings
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import java.util.Locale
-import com.team.wellbeing.data.DailyCheckIn
-import com.team.wellbeing.data.DailyUsageSnapshot
-import com.team.wellbeing.data.FocusSessionTimer
-import com.team.wellbeing.data.ResilioDatabase
-import com.team.wellbeing.data.ScreenTimeSnapshot
-import com.team.wellbeing.data.UsageStatsRepository
-import com.team.wellbeing.data.WellbeingAnalyzer
-import com.team.wellbeing.data.WellbeingCsvExporter
-import com.team.wellbeing.data.WellbeingInsights
-import com.team.wellbeing.data.formatSleepDuration
-import com.team.wellbeing.data.localDateKey
-import com.team.wellbeing.ui.components.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.team.wellbeing.ui.screens.DashboardScreen
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicLong
 
-private data class DashboardRefreshState(
-    val checkIn: DailyCheckIn?,
-    val usage: ScreenTimeSnapshot,
-    val insights: WellbeingInsights,
-    val completedHabitIds: Set<String>
-)
+@RunWith(AndroidJUnit4::class)
+class FocusSessionCompletionUiTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-@Composable
-fun DashboardScreen(
-    focusNowElapsedMillis: () -> Long = { SystemClock.elapsedRealtime() }
-) {
-    val context = LocalContext.current
-    val database = remember { ResilioDatabase(context.applicationContext) }
-    val coroutineScope = rememberCoroutineScope()
-    val todayKey = remember { localDateKey() }
+    @Test
+    fun finishingFocusSessionAutomaticallyChecksHabit() {
+        val fakeElapsedRealtime = AtomicLong(10_000L)
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var focusDurationMinutes by rememberSaveable {
-        mutableIntStateOf(FocusSessionTimer.DEFAULT_DURATION_MINUTES)
-    }
-    var focusRemainingMillis by rememberSaveable {
-        mutableStateOf(FocusSessionTimer.DEFAULT_DURATION_MILLIS)
-    }
-    var focusDeadlineElapsedMillis by rememberSaveable { mutableStateOf(0L) }
-    var focusIsRunning by rememberSaveable { mutableStateOf(false) }
-    var showCheckIn by remember { mutableStateOf(false) }
-    var isSavingCheckIn by remember { mutableStateOf(false) }
-    var checkInError by remember { mutableStateOf<String?>(null) }
-    var stress by remember { mutableFloatStateOf(5f) }
-    var sleepHours by remember { mutableFloatStateOf(7.5f) }
-    var sleepQuality by remember { mutableIntStateOf(3) }
-    var todayCheckIn by remember { mutableStateOf<DailyCheckIn?>(null) }
-    var screenTime by remember {
-        mutableStateOf(ScreenTimeSnapshot(hasUsageAccess = false))
-    }
-    var insights by remember { mutableStateOf(WellbeingInsights.empty()) }
-    var completedHabitIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var showDeleteDataConfirmation by remember { mutableStateOf(false) }
-    var isRefreshing by remember { mutableStateOf(false) }
-
-    fun refreshDashboard(saveUsageSnapshot: Boolean = true) {
-        if (isRefreshing) return
-        coroutineScope.launch {
-            isRefreshing = true
-            try {
-                val refreshed = withContext(Dispatchers.IO) {
-                    val usage = UsageStatsRepository.getTodaySnapshot(context.applicationContext)
-                    if (saveUsageSnapshot && usage.hasUsageAccess) {
-                        database.saveUsageSnapshot(
-                            DailyUsageSnapshot(
-                                dateKey = todayKey,
-                                totalForegroundMillis = usage.totalForegroundMillis,
-                                appsWithUsage = usage.appsWithUsage,
-                                sampledAtMillis = System.currentTimeMillis()
-                            )
-                        )
-                    }
-
-                    val historyStart = localDateKey(
-                        System.currentTimeMillis() - 13L * 24L * 60L * 60L * 1000L
-                    )
-                    val history = database.getRecentWellbeingRecords(historyStart)
-                    DashboardRefreshState(
-                        checkIn = database.getCheckIn(todayKey),
-                        usage = usage,
-                        insights = WellbeingAnalyzer.analyze(history),
-                        completedHabitIds = database.getCompletedHabitIds(todayKey)
-                    )
-                }
-                todayCheckIn = refreshed.checkIn
-                screenTime = refreshed.usage
-                insights = refreshed.insights
-                completedHabitIds = refreshed.completedHabitIds
-            } finally {
-                isRefreshing = false
-            }
-        }
-    }
-
-    fun refreshHabitCompletions() {
-        coroutineScope.launch {
-            val savedIds = withContext(Dispatchers.IO) {
-                database.getCompletedHabitIds(todayKey)
-            }
-            completedHabitIds = savedIds
-        }
-    }
-
-    val usageAccessLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        // The user returns here after changing Usage Access in Android Settings.
-        refreshDashboard()
-    }
-
-    val exportCsvLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri ->
-        if (uri != null) {
-            coroutineScope.launch {
-                try {
-                    val csv = withContext(Dispatchers.IO) {
-                        WellbeingCsvExporter.build(
-                            records = database.getAllWellbeingRecords(),
-                            completedHabitIdsByDate = database.getHabitCompletionsByDate()
-                        )
-                    }
-                    withContext(Dispatchers.IO) {
-                        val output = context.contentResolver.openOutputStream(uri)
-                            ?: throw IllegalStateException("Unable to open the selected export location.")
-                        output.bufferedWriter(Charsets.UTF_8).use { writer -> writer.write(csv) }
-                    }
-                    Toast.makeText(context, "Resilio data exported successfully.", Toast.LENGTH_LONG).show()
-                } catch (exception: Exception) {
-                    Toast.makeText(context, "Export failed. Please choose another location and try again.", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        refreshDashboard()
-    }
-
-    LaunchedEffect(focusIsRunning, focusDeadlineElapsedMillis) {
-        if (focusIsRunning) {
-            while (true) {
-                val remaining = FocusSessionTimer.remainingMillis(
-                    deadlineElapsedMillis = focusDeadlineElapsedMillis,
-                    nowElapsedMillis = focusNowElapsedMillis()
+        composeRule.setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFFAA7BFF),
+                    secondary = Color(0xFFD0B8FF),
+                    background = Color(0xFF09080D),
+                    surface = Color(0xFF17131F),
+                    onBackground = Color(0xFFF7F3FF),
+                    onSurface = Color(0xFFF7F3FF)
                 )
-                focusRemainingMillis = remaining
-
-                if (remaining == 0L) {
-                    try {
-                        // Persist first, then read the authoritative set back from
-                        // SQLite so the Habits UI reflects the stored completion.
-                        val savedIds = withContext(Dispatchers.IO) {
-                            database.setHabitCompleted(todayKey, "focused_session", true)
-                            database.getCompletedHabitIds(todayKey).also { persistedIds ->
-                                check("focused_session" in persistedIds) {
-                                    "Focus-session completion was not persisted to the local database."
-                                }
-                            }
-                        }
-                        completedHabitIds = savedIds
-                        Toast.makeText(
-                            context,
-                            "Focus session complete. Your habit is saved.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } catch (exception: Exception) {
-                        Log.e("ResilioFocus", "Failed to persist automatic focus-session completion.", exception)
-                        Toast.makeText(
-                            context,
-                            "Session finished, but the habit could not be saved. Open Habits and retry.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } finally {
-                        focusIsRunning = false
-                    }
-                    break
-                }
-                delay(250L)
-            }
-        }
-    }
-
-    Scaffold(
-        containerColor = ResilioBlack,
-        bottomBar = {
-            NavigationBar(containerColor = Color(0xFF110E17)) {
-                listOf("Home", "Insights", "Habits", "Profile").forEachIndexed { index, label ->
-                    NavigationBarItem(
-                        selected = selectedTab == index,
-                        onClick = {
-                            selectedTab = index
-                            if (index == 2) refreshHabitCompletions()
-                        },
-                        icon = { Text(listOf("⌂", "◈", "✦", "○")[index], fontSize = 19.sp) },
-                        label = { Text(label, fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = ResilioLavender,
-                            selectedTextColor = ResilioLavender,
-                            indicatorColor = ResilioPanelAlt,
-                            unselectedIconColor = ResilioMuted,
-                            unselectedTextColor = ResilioMuted
-                        )
-                    )
-                }
-            }
-        }
-    ) { innerPadding ->
-        when (selectedTab) {
-            1 -> InsightsScreen(insights, Modifier.padding(innerPadding))
-            2 -> HabitsScreen(
-                insights = insights,
-                completedHabitIds = completedHabitIds,
-                onHabitCheckedChange = { habitId, completed ->
-                    completedHabitIds = if (completed) {
-                        completedHabitIds + habitId
-                    } else {
-                        completedHabitIds - habitId
-                    }
-                    coroutineScope.launch(Dispatchers.IO) {
-                        database.setHabitCompleted(todayKey, habitId, completed)
-                    }
-                },
-                modifier = Modifier.padding(innerPadding)
-            )
-            3 -> ProfileScreen(
-                insights = insights,
-                onExportClick = { exportCsvLauncher.launch("resilio-wellbeing-export.csv") },
-                onDeleteClick = { showDeleteDataConfirmation = true },
-                modifier = Modifier.padding(innerPadding)
-            )
-            else -> Column(
-                Modifier.fillMaxSize().background(ResilioBlack).verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp).padding(innerPadding)
             ) {
-            Spacer(Modifier.height(18.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(42.dp).background(ResilioPanelAlt, RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "R",
-                        color = ResilioLavender,
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-                Spacer(Modifier.width(11.dp))
-                Column {
-                    Text(
-                        "RESILIO",
-                        color = ResilioWhite,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 2.sp
-                    )
-                    Text(
-                        "YOUR DIGITAL WELLBEING",
-                        color = ResilioMuted,
-                        fontSize = 8.sp,
-                        letterSpacing = 1.5.sp
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier.size(38.dp).background(ResilioPanel, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("✧", color = ResilioLavender, fontSize = 20.sp)
-                }
-            }
-
-            Spacer(Modifier.height(30.dp))
-            Text(
-                "YOUR SPACE. YOUR PACE.",
-                color = ResilioPurple,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("Find your balance.", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(7.dp))
-            Text(
-                "A clearer picture of your digital habits starts here.",
-                color = ResilioMuted,
-                fontSize = 13.sp
-            )
-
-            Spacer(Modifier.height(22.dp))
-            Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Text(
-                        "✦  YOUR DAILY CHECK-IN",
-                        color = ResilioLavender,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.3.sp
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        if (todayCheckIn == null) "How are you feeling today?"
-                        else "Your check-in is saved for today.",
-                        color = ResilioWhite,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Record your sleep and stress. Your entries are saved locally.",
-                        color = ResilioMuted,
-                        fontSize = 12.sp
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = {
-                            stress = (todayCheckIn?.stressLevel ?: 5).toFloat()
-                            sleepHours = (todayCheckIn?.sleepMinutes ?: 450) / 60f
-                            sleepQuality = todayCheckIn?.sleepQuality ?: 3
-                            showCheckIn = true
-                        },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ResilioPurple,
-                            contentColor = Color(0xFF170D2B)
-                        )
-                    ) {
-                        Text(
-                            if (todayCheckIn == null) "Start daily check-in" else "Edit today's check-in",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(22.dp))
-            FocusSessionCard(
-                remainingMillis = focusRemainingMillis,
-                durationMinutes = focusDurationMinutes,
-                isRunning = focusIsRunning,
-                onDurationChange = { minutes ->
-                    focusDurationMinutes = minutes
-                    focusRemainingMillis = FocusSessionTimer.durationMillis(minutes)
-                    focusDeadlineElapsedMillis = 0L
-                },
-                onToggle = {
-                    Log.d(
-                        "ResilioFocus",
-                        "Focus toggle pressed: running=$focusIsRunning, remaining=$focusRemainingMillis, duration=$focusDurationMinutes"
-                    )
-                    if (focusIsRunning) {
-                        focusRemainingMillis = FocusSessionTimer.remainingMillis(
-                            deadlineElapsedMillis = focusDeadlineElapsedMillis,
-                            nowElapsedMillis = focusNowElapsedMillis()
-                        )
-                        focusIsRunning = false
-                    } else {
-                        val duration = if (focusRemainingMillis <= 0L) {
-                            FocusSessionTimer.durationMillis(focusDurationMinutes)
-                        } else {
-                            focusRemainingMillis
-                        }
-                        focusRemainingMillis = duration
-                        focusDeadlineElapsedMillis = focusNowElapsedMillis() + duration
-                        focusIsRunning = true
-                    }
-                },
-                onReset = {
-                    focusIsRunning = false
-                    focusRemainingMillis = FocusSessionTimer.durationMillis(focusDurationMinutes)
-                    focusDeadlineElapsedMillis = 0L
-                }
-            )
-
-            Spacer(Modifier.height(26.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "TODAY'S SNAPSHOT",
-                    color = ResilioMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                )
-                Spacer(Modifier.weight(1f))
-                TextButton(
-                    onClick = { refreshDashboard() },
-                    enabled = !isRefreshing
-                ) {
-                    Text(
-                        if (isRefreshing) "Refreshing…" else "Refresh",
-                        color = ResilioLavender,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-            Spacer(Modifier.height(13.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.weight(1f).clickable {
-                        usageAccessLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                    }
-                ) {
-                    MetricCard(
-                        title = "Screen time",
-                        value = if (screenTime.hasUsageAccess) {
-                            UsageStatsRepository.formatDuration(screenTime.totalForegroundMillis)
-                        } else {
-                            "Connect"
-                        },
-                        detail = if (screenTime.hasUsageAccess) {
-                            if (screenTime.appsWithUsage > 0) {
-                                "Foreground app time · ${screenTime.appsWithUsage} apps used"
-                            } else {
-                                "No usage recorded yet"
-                            }
-                        } else {
-                            "Tap to enable Usage Access"
-                        },
-                        icon = "◷",
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                MetricCard(
-                    title = "Sleep",
-                    value = todayCheckIn?.let { formatSleepDuration(it.sleepMinutes) } ?: "--",
-                    detail = if (todayCheckIn == null) "Add your sleep duration" else {
-                        "Self-reported · quality ${todayCheckIn!!.sleepQuality}/5"
-                    },
-                    icon = "☾",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(38.dp).background(ResilioPanelAlt, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("♡", color = ResilioLavender, fontSize = 20.sp)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            "Self-reported stress",
-                            color = ResilioWhite,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
-                        Text(
-                            todayCheckIn?.let { "Saved for today" } ?: "No rating submitted today",
-                            color = ResilioMuted,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        todayCheckIn?.let { "${it.stressLevel} / 10" } ?: "— / 10",
-                        color = ResilioLavender,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "Screen-time totals come from Android Usage Access. Resilio displays an aggregate only; it does not save app names.",
-                color = ResilioMuted,
-                fontSize = 10.sp,
-                lineHeight = 15.sp
-            )
-
-            Spacer(Modifier.height(26.dp))
-            SectionHeading("A little perspective")
-            Spacer(Modifier.height(13.dp))
-            Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                    Text(
-                        "YOUR WELLBEING, IN CONTEXT",
-                        color = ResilioPurple,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.3.sp
-                    )
-                    Spacer(Modifier.height(9.dp))
-                    Text(
-                        "Patterns matter more than a single number.",
-                        color = ResilioWhite,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Resilio brings together screen use, sleep and your own stress check-ins to help you notice patterns over time. It does not diagnose or assume how you feel.",
-                        color = ResilioMuted,
-                        fontSize = 12.sp,
-                        lineHeight = 19.sp
-                    )
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(
-                "Small changes. More intentional days.",
-                color = ResilioLavender,
-                fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-            Spacer(Modifier.height(22.dp))
+                DashboardScreen(focusNowElapsedMillis = fakeElapsedRealtime::get)
             }
         }
-    }
+        composeRule.waitForIdle()
 
-    if (showCheckIn) {
-        AlertDialog(
-            onDismissRequest = { if (!isSavingCheckIn) showCheckIn = false },
-            containerColor = ResilioPanelAlt,
-            title = {
-                Text("Daily check-in", color = ResilioWhite, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column {
-                    Text("How would you rate your stress today?", color = ResilioMuted, fontSize = 13.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "${stress.roundToInt()} / 10",
-                        color = ResilioLavender,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Slider(
-                        value = stress,
-                        onValueChange = { stress = it },
-                        valueRange = 1f..10f,
-                        steps = 8
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-                    Text("How long did you sleep?", color = ResilioMuted, fontSize = 13.sp)
-                    Text(
-                        String.format(Locale.getDefault(), "%.1f hours", sleepHours),
-                        color = ResilioLavender,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Slider(
-                        value = sleepHours,
-                        onValueChange = { sleepHours = it },
-                        valueRange = 0f..12f,
-                        steps = 23
-                    )
-
-                    Spacer(Modifier.height(4.dp))
-                    Text("How was your sleep quality?", color = ResilioMuted, fontSize = 13.sp)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        (1..5).forEach { quality ->
-                            FilterChip(
-                                selected = sleepQuality == quality,
-                                onClick = { sleepQuality = quality },
-                                label = { Text(quality.toString()) }
-                            )
-                        }
-                    }
-                    Text("1 = poor · 5 = great", color = ResilioMuted, fontSize = 10.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "These are your own reports, not a diagnosis or automatically detected sleep data.",
-                        color = ResilioMuted,
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp
-                    )
-                    checkInError?.let { message ->
-                        Spacer(Modifier.height(6.dp))
-                        Text(message, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !isSavingCheckIn,
-                    onClick = {
-                        isSavingCheckIn = true
-                        checkInError = null
-                        val checkIn = DailyCheckIn(
-                            dateKey = todayKey,
-                            stressLevel = stress.roundToInt().coerceIn(1, 10),
-                            sleepMinutes = (sleepHours * 60f).roundToInt().coerceIn(0, 720),
-                            sleepQuality = sleepQuality.coerceIn(1, 5),
-                            updatedAtMillis = System.currentTimeMillis()
-                        )
-                        coroutineScope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    database.saveCheckIn(checkIn)
-                                }
-                                todayCheckIn = checkIn
-                                showCheckIn = false
-                                refreshDashboard()
-                            } catch (exception: Exception) {
-                                checkInError = "Could not save your check-in. Please try again."
-                            } finally {
-                                isSavingCheckIn = false
-                            }
-                        }
-                    }
-                ) {
-                    Text(if (isSavingCheckIn) "Saving…" else "Save check-in", color = ResilioLavender)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isSavingCheckIn,
-                    onClick = { showCheckIn = false }
-                ) {
-                    Text("Cancel", color = ResilioMuted)
-                }
+        // Select the shortest production duration, then start the real UI timer.
+        composeRule.onNodeWithTag("focus-duration-slider")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                setProgress(1f)
             }
-        )
-    }
 
-    if (showDeleteDataConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDataConfirmation = false },
-            containerColor = ResilioPanelAlt,
-            title = {
-                Text("Delete all local data?", color = ResilioWhite, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Text(
-                    "This permanently removes saved screen-time history, daily check-ins and habit completions from this device. This action cannot be undone.",
-                    color = ResilioMuted,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteDataConfirmation = false
-                        coroutineScope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    database.deleteAllWellbeingData()
-                                }
-                                todayCheckIn = null
-                                completedHabitIds = emptySet()
-                                refreshDashboard(saveUsageSnapshot = false)
-                                Toast.makeText(context, "All local Resilio records were deleted.", Toast.LENGTH_LONG).show()
-                            } catch (exception: Exception) {
-                                Toast.makeText(context, "Could not delete local records. Please try again.", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }
-                ) {
-                    Text("Delete all data", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDataConfirmation = false }) {
-                    Text("Cancel", color = ResilioMuted)
-                }
-            }
-        )
+        composeRule.onNodeWithTag("focus-session-toggle")
+            .performScrollTo()
+        // Move the button away from the system navigation strip before tapping.
+        composeRule.onNodeWithTag("home-content-scroll")
+            .performTouchInput { swipeUp() }
+        composeRule.onNodeWithTag("focus-session-toggle")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("focus-session-toggle")
+            .assertTextContains("Pause")
+
+        // Advance the injected monotonic clock past the deadline. The real
+        // LaunchedEffect polling loop detects expiry and writes to SQLite.
+        fakeElapsedRealtime.addAndGet(60_000L)
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithText("Start again")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Habits").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithText("COMPLETED TODAY")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("habit-focused_session-checkbox").assertIsOn()
     }
 }
