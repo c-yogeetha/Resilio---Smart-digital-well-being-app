@@ -22,9 +22,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import com.team.wellbeing.data.DailyCheckIn
+import com.team.wellbeing.data.DailyUsageSnapshot
 import com.team.wellbeing.data.ResilioDatabase
 import com.team.wellbeing.data.ScreenTimeSnapshot
 import com.team.wellbeing.data.UsageStatsRepository
+import com.team.wellbeing.data.WellbeingAnalyzer
+import com.team.wellbeing.data.WellbeingInsights
 import com.team.wellbeing.data.formatSleepDuration
 import com.team.wellbeing.data.localDateKey
 import com.team.wellbeing.ui.components.*
@@ -51,17 +54,34 @@ fun DashboardScreen() {
     var screenTime by remember {
         mutableStateOf(ScreenTimeSnapshot(hasUsageAccess = false))
     }
+    var insights by remember { mutableStateOf(WellbeingInsights.empty()) }
 
     fun refreshDashboard() {
         coroutineScope.launch {
             val refreshed = withContext(Dispatchers.IO) {
-                Pair(
+                val usage = UsageStatsRepository.getTodaySnapshot(context.applicationContext)
+                if (usage.hasUsageAccess) {
+                    database.saveUsageSnapshot(
+                        DailyUsageSnapshot(
+                            dateKey = todayKey,
+                            totalForegroundMillis = usage.totalForegroundMillis,
+                            appsWithUsage = usage.appsWithUsage,
+                            sampledAtMillis = System.currentTimeMillis()
+                        )
+                    )
+                }
+
+                val historyStart = localDateKey(System.currentTimeMillis() - 13L * 24L * 60L * 60L * 1000L)
+                val history = database.getRecentWellbeingRecords(historyStart)
+                Triple(
                     database.getCheckIn(todayKey),
-                    UsageStatsRepository.getTodaySnapshot(context.applicationContext)
+                    usage,
+                    WellbeingAnalyzer.analyze(history)
                 )
             }
             todayCheckIn = refreshed.first
             screenTime = refreshed.second
+            insights = refreshed.third
         }
     }
 
@@ -98,10 +118,14 @@ fun DashboardScreen() {
             }
         }
     ) { innerPadding ->
-        Column(
-            Modifier.fillMaxSize().background(ResilioBlack).verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp).padding(innerPadding)
-        ) {
+        when (selectedTab) {
+            1 -> InsightsScreen(insights, Modifier.padding(innerPadding))
+            2 -> HabitsScreen(insights, Modifier.padding(innerPadding))
+            3 -> ProfileScreen(insights, Modifier.padding(innerPadding))
+            else -> Column(
+                Modifier.fillMaxSize().background(ResilioBlack).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp).padding(innerPadding)
+            ) {
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -324,6 +348,7 @@ fun DashboardScreen() {
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
             Spacer(Modifier.height(22.dp))
+            }
         }
     }
 
@@ -415,6 +440,7 @@ fun DashboardScreen() {
                                 }
                                 todayCheckIn = checkIn
                                 showCheckIn = false
+                                refreshDashboard()
                             } catch (exception: Exception) {
                                 checkInError = "Could not save your check-in. Please try again."
                             } finally {

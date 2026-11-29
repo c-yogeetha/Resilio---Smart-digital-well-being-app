@@ -3,6 +3,7 @@ package com.team.wellbeing
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.team.wellbeing.data.DailyCheckIn
+import com.team.wellbeing.data.DailyUsageSnapshot
 import com.team.wellbeing.data.ResilioDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -21,7 +22,7 @@ class ExampleInstrumentedTest {
     fun dailyCheckInCanBeSavedAndReadBackFromLocalDatabase() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = ResilioDatabase(context)
-        val dateKey = "instrumented-test-${System.currentTimeMillis()}"
+        val dateKey = "instrumented-test-checkin-${System.currentTimeMillis()}"
         val expected = DailyCheckIn(
             dateKey = dateKey,
             stressLevel = 7,
@@ -33,9 +34,61 @@ class ExampleInstrumentedTest {
         try {
             database.saveCheckIn(expected)
             val actual = database.getCheckIn(dateKey)
-
             assertNotNull(actual)
             assertEquals(expected, actual)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun usageAndCheckInHistoryAreMergedForTheSameDay() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ResilioDatabase(context)
+        val dateKey = "instrumented-test-history-${System.currentTimeMillis()}"
+
+        try {
+            database.saveCheckIn(
+                DailyCheckIn(
+                    dateKey = dateKey,
+                    stressLevel = 6,
+                    sleepMinutes = 420,
+                    sleepQuality = 3,
+                    updatedAtMillis = System.currentTimeMillis()
+                )
+            )
+            database.saveUsageSnapshot(
+                DailyUsageSnapshot(
+                    dateKey = dateKey,
+                    totalForegroundMillis = 3_600_000L,
+                    appsWithUsage = 4,
+                    sampledAtMillis = System.currentTimeMillis()
+                )
+            )
+
+            val record = database.getRecentWellbeingRecords(dateKey).single()
+            assertEquals(dateKey, record.dateKey)
+            assertEquals(3_600_000L, record.screenTimeMillis)
+            assertEquals(6, record.stressLevel)
+            assertEquals(420, record.sleepMinutes)
+            assertEquals(3, record.sleepQuality)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun resavingUsageForADayReplacesTheAggregateInsteadOfDuplicatingIt() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ResilioDatabase(context)
+        val dateKey = "instrumented-test-update-${System.currentTimeMillis()}"
+
+        try {
+            database.saveUsageSnapshot(DailyUsageSnapshot(dateKey, 1_000L, 2, 100L))
+            database.saveUsageSnapshot(DailyUsageSnapshot(dateKey, 2_000L, 3, 200L))
+
+            val record = database.getRecentWellbeingRecords(dateKey).single()
+            assertEquals(2_000L, record.screenTimeMillis)
         } finally {
             database.close()
         }

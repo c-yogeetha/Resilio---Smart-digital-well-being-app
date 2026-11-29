@@ -1,0 +1,291 @@
+package com.team.wellbeing.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.team.wellbeing.data.WellbeingInsights
+import com.team.wellbeing.data.WellbeingRecommendation
+import com.team.wellbeing.data.UsageStatsRepository
+import com.team.wellbeing.data.formatSleepDuration
+import com.team.wellbeing.ui.components.ResilioBlack
+import com.team.wellbeing.ui.components.ResilioLavender
+import com.team.wellbeing.ui.components.ResilioMuted
+import com.team.wellbeing.ui.components.ResilioPanel
+import com.team.wellbeing.ui.components.ResilioPanelAlt
+import com.team.wellbeing.ui.components.ResilioPurple
+import com.team.wellbeing.ui.components.ResilioWhite
+
+@Composable
+internal fun InsightsScreen(
+    insights: WellbeingInsights,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(ResilioBlack)
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+    ) {
+        Spacer(Modifier.height(18.dp))
+        Text("YOUR PERSONAL PATTERNS", color = ResilioPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Insights", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "A rolling view of the last 14 days recorded on this device.",
+            color = ResilioMuted,
+            fontSize = 12.sp
+        )
+
+        Spacer(Modifier.height(22.dp))
+        Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                Text("YOUR DATA COVERAGE", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Spacer(Modifier.height(12.dp))
+                CoverageRow("Screen-time days", insights.screenTimeDays)
+                CoverageRow("Daily check-ins", insights.checkInDays)
+                CoverageRow("Matched days", insights.matchedDays)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Matched days contain both a screen-time total and a stress check-in. Comparisons need at least four matched days.",
+                    color = ResilioMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text("YOUR RECENT AVERAGES", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Spacer(Modifier.height(10.dp))
+        AverageCard(
+            label = "Average daily screen time",
+            value = insights.averageScreenTimeMillis?.let { UsageStatsRepository.formatDuration(it) } ?: "Not available",
+            detail = "Based on saved Android usage totals"
+        )
+        Spacer(Modifier.height(9.dp))
+        AverageCard(
+            label = "Average reported sleep",
+            value = insights.averageSleepMinutes?.let { formatSleepDuration(it) } ?: "Not available",
+            detail = "Based on your manual sleep entries"
+        )
+        Spacer(Modifier.height(9.dp))
+        AverageCard(
+            label = "Average reported stress",
+            value = insights.averageStress?.let { "%.1f / 10".format(java.util.Locale.getDefault(), it) } ?: "Not available",
+            detail = insights.averageSleepQuality?.let {
+                "Average sleep quality: %.1f / 5".format(java.util.Locale.getDefault(), it)
+            } ?: "Based on your daily check-ins"
+        )
+
+        Spacer(Modifier.height(18.dp))
+        Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                Text("PATTERN CHECK", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(insights.patternSummary, color = ResilioWhite, fontSize = 13.sp, lineHeight = 20.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "This is a descriptive comparison of your own entries. It cannot establish cause and effect or diagnose a health condition.",
+                    color = ResilioMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Text("RECENT DAILY LOG", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Spacer(Modifier.height(10.dp))
+        if (insights.records.isEmpty()) {
+            EmptyState("No history yet", "Keep Usage Access enabled and add a daily check-in. Each day is stored on this device.")
+        } else {
+            insights.records.forEach { record ->
+                Surface(color = ResilioPanel, shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text(formatDateLabel(record.dateKey), color = ResilioWhite, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            "Screen time: " + (record.screenTimeMillis?.let { UsageStatsRepository.formatDuration(it) } ?: "not recorded"),
+                            color = ResilioMuted,
+                            fontSize = 11.sp
+                        )
+                        Text(
+                            "Sleep: " + (record.sleepMinutes?.let { formatSleepDuration(it) } ?: "not recorded") +
+                                "   ·   Stress: " + (record.stressLevel?.let { "$it/10" } ?: "not recorded"),
+                            color = ResilioMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+internal fun HabitsScreen(
+    insights: WellbeingInsights,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(ResilioBlack)
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+    ) {
+        Spacer(Modifier.height(18.dp))
+        Text("SMALL, PRACTICAL EXPERIMENTS", color = ResilioPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Your next steps", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text("Suggestions are generated on your device from the recent data you choose to record.", color = ResilioMuted, fontSize = 12.sp, lineHeight = 18.sp)
+        Spacer(Modifier.height(22.dp))
+
+        insights.recommendations.forEachIndexed { index, recommendation ->
+            RecommendationCard(recommendation, index + 1)
+            Spacer(Modifier.height(12.dp))
+        }
+
+        Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(18.dp)) {
+            Text(
+                "These are optional habit experiments, not medical advice. Keep what feels useful and ignore what does not fit your routine.",
+                modifier = Modifier.padding(16.dp),
+                color = ResilioMuted,
+                fontSize = 11.sp,
+                lineHeight = 17.sp
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+internal fun ProfileScreen(
+    insights: WellbeingInsights,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(ResilioBlack)
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+    ) {
+        Spacer(Modifier.height(18.dp))
+        Text("RESILIO", color = ResilioPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Your data & privacy", color = ResilioWhite, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(20.dp))
+        Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                PrivacyRow("Storage", "Check-ins and daily usage totals are stored in the app's local SQLite database.")
+                PrivacyRow("App names", "Resilio stores aggregate screen-time totals only, not individual package names.")
+                PrivacyRow("Sleep", "Sleep duration and quality are entered by you; they are not automatically detected.")
+                PrivacyRow("Analysis", "Pattern comparisons and recommendations are calculated locally from saved records.")
+                PrivacyRow("Data sharing", "This version does not upload these records to a Resilio server.")
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text("YOUR STORED HISTORY", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "${insights.records.size} recorded days are currently available to the insights view.",
+                    color = ResilioWhite,
+                    fontSize = 13.sp
+                )
+                Text(
+                    "You can remove all app data through Android Settings → Apps → Resilio → Storage. That also removes saved check-ins.",
+                    color = ResilioMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun CoverageRow(label: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = ResilioMuted, fontSize = 12.sp)
+        Text(count.toString(), color = ResilioWhite, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun AverageCard(label: String, value: String, detail: String) {
+    Surface(color = ResilioPanel, shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+            Text(label, color = ResilioMuted, fontSize = 11.sp)
+            Spacer(Modifier.height(5.dp))
+            Text(value, color = ResilioLavender, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(detail, color = ResilioMuted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun RecommendationCard(recommendation: WellbeingRecommendation, number: Int) {
+    Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Text("SUGGESTION $number", color = ResilioPurple, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(recommendation.title, color = ResilioWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(recommendation.explanation, color = ResilioMuted, fontSize = 12.sp, lineHeight = 18.sp)
+            Spacer(Modifier.height(12.dp))
+            Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(12.dp)) {
+                Text(
+                    recommendation.action,
+                    modifier = Modifier.padding(12.dp),
+                    color = ResilioLavender,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrivacyRow(title: String, body: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+        Text(title, color = ResilioLavender, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(3.dp))
+        Text(body, color = ResilioMuted, fontSize = 11.sp, lineHeight = 17.sp)
+    }
+}
+
+@Composable
+private fun EmptyState(title: String, message: String) {
+    Surface(color = ResilioPanel, shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(title, color = ResilioWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Spacer(Modifier.height(5.dp))
+            Text(message, color = ResilioMuted, fontSize = 11.sp, lineHeight = 17.sp)
+        }
+    }
+}
+
+private fun formatDateLabel(dateKey: String): String {
+    val parts = dateKey.split("-")
+    return if (parts.size == 3) "${parts[2]}-${parts[1]}-${parts[0]}" else dateKey
+}

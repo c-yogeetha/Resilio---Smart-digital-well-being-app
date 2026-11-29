@@ -6,16 +6,27 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /**
- * Small offline-first SQLite store for daily self-reported check-ins.
- * The date is the primary key so editing a check-in updates that day's record.
+ * Offline-first SQLite store for check-ins and privacy-preserving daily usage totals.
+ * The date is the primary key so a refresh updates that day's aggregate.
  */
 class ResilioDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
+        createCheckInsTable(db)
+        createDailyUsageTable(db)
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            createDailyUsageTable(db)
+        }
+    }
+
+    private fun createCheckInsTable(db: SQLiteDatabase) {
         db.execSQL(
             """
-            CREATE TABLE $TABLE_CHECK_INS (
+            CREATE TABLE IF NOT EXISTS $TABLE_CHECK_INS (
                 $COLUMN_DATE_KEY TEXT PRIMARY KEY NOT NULL,
                 $COLUMN_STRESS INTEGER NOT NULL,
                 $COLUMN_SLEEP_MINUTES INTEGER NOT NULL,
@@ -26,8 +37,17 @@ class ResilioDatabase(context: Context) :
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Keep this method for future, explicit schema migrations.
+    private fun createDailyUsageTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_DAILY_USAGE (
+                $COLUMN_DATE_KEY TEXT PRIMARY KEY NOT NULL,
+                $COLUMN_SCREEN_TIME_MILLIS INTEGER NOT NULL,
+                $COLUMN_APPS_WITH_USAGE INTEGER NOT NULL,
+                $COLUMN_SAMPLED_AT INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
     }
 
     fun saveCheckIn(checkIn: DailyCheckIn) {
@@ -46,7 +66,7 @@ class ResilioDatabase(context: Context) :
         )
     }
 
-    fun getCheckIn(dateKey: String): DailyCheckIn? {
+    fun getCheckIn(dateKey: String): DailyCheckIn? =
         readableDatabase.query(
             TABLE_CHECK_INS,
             arrayOf(
@@ -64,7 +84,7 @@ class ResilioDatabase(context: Context) :
             "1"
         ).use { cursor ->
             if (!cursor.moveToFirst()) return null
-            return DailyCheckIn(
+            DailyCheckIn(
                 dateKey = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_DATE_KEY)),
                 stressLevel = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_STRESS)),
                 sleepMinutes = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_SLEEP_MINUTES)),
@@ -72,17 +92,88 @@ class ResilioDatabase(context: Context) :
                 updatedAtMillis = cursor.getLong(cursor.getColumnIndexOrThrow(COLUMN_UPDATED_AT))
             )
         }
+
+    fun saveUsageSnapshot(snapshot: DailyUsageSnapshot) {
+        val values = ContentValues().apply {
+            put(COLUMN_DATE_KEY, snapshot.dateKey)
+            put(COLUMN_SCREEN_TIME_MILLIS, snapshot.totalForegroundMillis.coerceAtLeast(0L))
+            put(COLUMN_APPS_WITH_USAGE, snapshot.appsWithUsage.coerceAtLeast(0))
+            put(COLUMN_SAMPLED_AT, snapshot.sampledAtMillis)
+        }
+        writableDatabase.insertWithOnConflict(
+            TABLE_DAILY_USAGE,
+            null,
+            values,
+            SQLiteDatabase.CONFLICT_REPLACE
+        )
+    }
+
+    fun getRecentWellbeingRecords(
+        sinceDateKey: String,
+        limit: Int = 14
+    ): List<DailyWellbeingRecord> {
+        val sql = """
+            SELECT
+                dates.$COLUMN_DATE_KEY AS date_key,
+                usage.$COLUMN_SCREEN_TIME_MILLIS AS screen_time_millis,
+                checkins.$COLUMN_STRESS AS stress_level,
+                checkins.$COLUMN_SLEEP_MINUTES AS sleep_minutes,
+                checkins.$COLUMN_SLEEP_QUALITY AS sleep_quality
+            FROM (
+                SELECT $COLUMN_DATE_KEY FROM $TABLE_DAILY_USAGE
+                UNION
+                SELECT $COLUMN_DATE_KEY FROM $TABLE_CHECK_INS
+            ) AS dates
+            LEFT JOIN $TABLE_DAILY_USAGE AS usage
+                ON usage.$COLUMN_DATE_KEY = dates.$COLUMN_DATE_KEY
+            LEFT JOIN $TABLE_CHECK_INS AS checkins
+                ON checkins.$COLUMN_DATE_KEY = dates.$COLUMN_DATE_KEY
+            WHERE dates.$COLUMN_DATE_KEY >= ?
+            ORDER BY dates.$COLUMN_DATE_KEY DESC
+            LIMIT ?
+        """.trimIndent()
+
+        return readableDatabase.rawQuery(
+            sql,
+            arrayOf(sinceDateKey, limit.coerceIn(1, 60).toString())
+        ).use { cursor ->
+            buildList {
+                val dateIndex = cursor.getColumnIndexOrThrow("date_key")
+                val screenTimeIndex = cursor.getColumnIndexOrThrow("screen_time_millis")
+                val stressIndex = cursor.getColumnIndexOrThrow("stress_level")
+                val sleepIndex = cursor.getColumnIndexOrThrow("sleep_minutes")
+                val qualityIndex = cursor.getColumnIndexOrThrow("sleep_quality")
+
+                while (cursor.moveToNext()) {
+                    add(
+                        DailyWellbeingRecord(
+                            dateKey = cursor.getString(dateIndex),
+                            screenTimeMillis = if (cursor.isNull(screenTimeIndex)) null else cursor.getLong(screenTimeIndex),
+                            stressLevel = if (cursor.isNull(stressIndex)) null else cursor.getInt(stressIndex),
+                            sleepMinutes = if (cursor.isNull(sleepIndex)) null else cursor.getInt(sleepIndex),
+                            sleepQuality = if (cursor.isNull(qualityIndex)) null else cursor.getInt(qualityIndex)
+                        )
+                    )
+                }
+            }
+        }
     }
 
     companion object {
         private const val DATABASE_NAME = "resilio_local.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
 
         private const val TABLE_CHECK_INS = "daily_check_ins"
+        private const val TABLE_DAILY_USAGE = "daily_usage"
+
         private const val COLUMN_DATE_KEY = "date_key"
         private const val COLUMN_STRESS = "stress_level"
         private const val COLUMN_SLEEP_MINUTES = "sleep_minutes"
         private const val COLUMN_SLEEP_QUALITY = "sleep_quality"
         private const val COLUMN_UPDATED_AT = "updated_at_millis"
+
+        private const val COLUMN_SCREEN_TIME_MILLIS = "screen_time_millis"
+        private const val COLUMN_APPS_WITH_USAGE = "apps_with_usage"
+        private const val COLUMN_SAMPLED_AT = "sampled_at_millis"
     }
 }
