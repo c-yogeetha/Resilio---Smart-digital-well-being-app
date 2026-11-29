@@ -91,6 +91,9 @@ internal fun InsightsScreen(
             } ?: "Based on your daily check-ins"
         )
 
+        Spacer(Modifier.height(20.dp))
+        WeeklyScreenTimeChart(insights.records)
+
         Spacer(Modifier.height(18.dp))
         Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
@@ -135,6 +138,43 @@ internal fun InsightsScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun WeeklyScreenTimeChart(records: List<com.team.wellbeing.data.DailyWellbeingRecord>) {
+    val days = records.filter { it.screenTimeMillis != null }
+        .sortedByDescending { it.dateKey }.take(7).reversed()
+
+    Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Text("SCREEN-TIME TREND", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Spacer(Modifier.height(4.dp))
+            Text("Your last ${days.size} recorded days", color = ResilioMuted, fontSize = 10.sp)
+            Spacer(Modifier.height(16.dp))
+            if (days.isEmpty()) {
+                Text("Your screen-time trend will appear after Usage Access records a daily total.", color = ResilioMuted, fontSize = 11.sp, lineHeight = 17.sp)
+            } else {
+                val maxMillis = days.maxOf { it.screenTimeMillis ?: 0L }.coerceAtLeast(1L)
+                Row(Modifier.fillMaxWidth().height(142.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+                    days.forEach { day ->
+                        val millis = day.screenTimeMillis ?: 0L
+                        val fraction = (millis.toFloat() / maxMillis).coerceIn(0.04f, 1f)
+                        Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                            Text(UsageStatsRepository.formatDuration(millis), color = ResilioMuted, fontSize = 8.sp, maxLines = 1)
+                            Spacer(Modifier.height(5.dp))
+                            Box(Modifier.width(22.dp).height(88.dp).background(ResilioPanelAlt, RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                                Box(Modifier.fillMaxWidth().fillMaxHeight(fraction).background(ResilioPurple, RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)))
+                            }
+                            Spacer(Modifier.height(7.dp))
+                            Text(day.dateKey.takeLast(5), color = ResilioMuted, fontSize = 8.sp, maxLines = 1)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Bars compare your recorded daily totals; they are not a target or limit.", color = ResilioMuted, fontSize = 9.sp, lineHeight = 14.sp)
+            }
+        }
     }
 }
 
