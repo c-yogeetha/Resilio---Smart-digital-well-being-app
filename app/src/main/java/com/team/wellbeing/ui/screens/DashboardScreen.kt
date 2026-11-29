@@ -2,6 +2,8 @@ package com.team.wellbeing.ui.screens
 
 import android.content.Intent
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.provider.Settings
 import android.widget.Toast
@@ -189,18 +191,22 @@ fun DashboardScreen(
                             }
                         }
                         completedHabitIds = savedIds
-                        Toast.makeText(
-                            context,
-                            "Focus session complete. Your habit is saved.",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        Handler(Looper.getMainLooper()).post {
+                            Toast.makeText(
+                                context.applicationContext,
+                                "Focus session complete. Your habit is saved.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     } catch (exception: Exception) {
                         Log.e("ResilioFocus", "Failed to persist automatic focus-session completion.", exception)
-                        Toast.makeText(
-                            context,
-                            "Session finished, but the habit could not be saved. Open Habits and retry.",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        Handler(Looper.getMainLooper()).post {
+                            Toast.makeText(
+                                context.applicationContext,
+                                "Session finished, but the habit could not be saved. Open Habits and retry.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     } finally {
                         focusIsRunning = false
                     }
