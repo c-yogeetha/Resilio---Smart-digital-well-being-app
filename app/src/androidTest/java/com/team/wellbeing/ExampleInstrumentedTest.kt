@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.team.wellbeing.data.DailyCheckIn
 import com.team.wellbeing.data.DailyUsageSnapshot
+import com.team.wellbeing.data.HabitCatalog
 import com.team.wellbeing.data.PhoneUsePurpose
 import com.team.wellbeing.data.ResilioDatabase
 import com.team.wellbeing.data.UsageObservationStatus
@@ -303,7 +304,7 @@ class ExampleInstrumentedTest {
     }
 
     @Test
-    fun deletingLocalDataClearsCheckInsUsageAndHabitCompletions() {
+    fun deletingLocalDataClearsRecordsAndTasksAndRestoresBuiltInPractices() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val databaseName = "resilio-delete-test-" + System.currentTimeMillis() + ".db"
         val database = ResilioDatabase(context, databaseName)
@@ -313,12 +314,16 @@ class ExampleInstrumentedTest {
             database.saveCheckIn(DailyCheckIn(dateKey, 5, 420, 3, System.currentTimeMillis()))
             database.saveUsageSnapshot(DailyUsageSnapshot(dateKey, 2_000L, 2, System.currentTimeMillis()))
             database.setHabitCompleted(dateKey, "phone_free_pause", true)
+            database.addDailyPractice("Custom practice", "Remove this custom item", "10 minutes")
+            database.addFocusTask("Remove this focus task")
 
             database.deleteAllWellbeingData()
 
             assertEquals(null, database.getCheckIn(dateKey))
             assertEquals(emptyList<com.team.wellbeing.data.DailyWellbeingRecord>(), database.getAllWellbeingRecords())
             assertEquals(emptyMap<String, Set<String>>(), database.getHabitCompletionsByDate())
+            assertEquals(0, database.getFocusTasks().size)
+            assertEquals(HabitCatalog.all, database.getDailyPractices())
         } finally {
             database.close()
             context.deleteDatabase(databaseName)

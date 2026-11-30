@@ -984,7 +984,7 @@ fun DashboardScreen(
             },
             text = {
                 Text(
-                    "This permanently removes saved screen-time history, daily check-ins and habit completions from this device. This action cannot be undone.",
+                    "This permanently removes saved screen-time history, daily check-ins, habit completions, focus tasks and custom daily practices from this device. Built-in practices will be restored. This action cannot be undone.",
                     color = ResilioMuted,
                     fontSize = 13.sp,
                     lineHeight = 19.sp
@@ -996,13 +996,26 @@ fun DashboardScreen(
                         showDeleteDataConfirmation = false
                         coroutineScope.launch {
                             try {
-                                withContext(Dispatchers.IO) {
+                                focusTasks.forEach { task ->
+                                    FocusSessionNotifications.cancelTaskStart(context, task.id)
+                                    FocusSessionNotifications.cancelTaskCompletion(context, task.id)
+                                }
+                                FocusSessionNotifications.cancelManualCompletion(context)
+                                focusIsRunning = false
+                                activeFocusTaskId = 0L
+                                focusDeadlineElapsedMillis = 0L
+                                focusDurationMinutes = FocusSessionTimer.DEFAULT_DURATION_MINUTES
+                                focusRemainingMillis = FocusSessionTimer.DEFAULT_DURATION_MILLIS
+                                val restoredPractices = withContext(Dispatchers.IO) {
                                     database.deleteAllWellbeingData()
+                                    database.getDailyPractices()
                                 }
                                 todayCheckIn = null
                                 completedHabitIds = emptySet()
+                                habitDefinitions = restoredPractices
+                                focusTasks = emptyList()
                                 refreshDashboard(saveUsageSnapshot = false)
-                                Toast.makeText(context, "All local Resilio records were deleted.", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "All local Resilio data was deleted.", Toast.LENGTH_LONG).show()
                             } catch (exception: Exception) {
                                 Toast.makeText(context, "Could not delete local records. Please try again.", Toast.LENGTH_LONG).show()
                             }

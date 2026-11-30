@@ -503,6 +503,9 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
             writableDatabase.delete(TABLE_CHECK_INS, null, null)
             writableDatabase.delete(TABLE_DAILY_USAGE, null, null)
             writableDatabase.delete(TABLE_HABIT_COMPLETIONS, null, null)
+            writableDatabase.delete(TABLE_FOCUS_TASKS, null, null)
+            writableDatabase.delete(TABLE_DAILY_PRACTICES, null, null)
+            seedDefaultPractices(writableDatabase)
             writableDatabase.setTransactionSuccessful()
         } finally {
             writableDatabase.endTransaction()
