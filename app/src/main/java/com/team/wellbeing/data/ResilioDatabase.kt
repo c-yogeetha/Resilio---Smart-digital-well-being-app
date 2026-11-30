@@ -16,6 +16,9 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
         createCheckInsTable(db)
         createDailyUsageTable(db)
         createHabitCompletionsTable(db)
+        createDailyPracticesTable(db)
+        createFocusTasksTable(db)
+        seedDefaultPractices(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -24,6 +27,11 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
         }
         if (oldVersion < 3) {
             createHabitCompletionsTable(db)
+        }
+        if (oldVersion < 4) {
+            createDailyPracticesTable(db)
+            createFocusTasksTable(db)
+            seedDefaultPractices(db)
         }
     }
 
@@ -65,6 +73,77 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
             )
             """.trimIndent()
         )
+    }
+
+
+    private fun createDailyPracticesTable(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS $TABLE_DAILY_PRACTICES (
+            id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
+            duration TEXT NOT NULL, is_focus_linked INTEGER NOT NULL DEFAULT 0
+        )""".trimIndent())
+    }
+
+    private fun createFocusTasksTable(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS $TABLE_FOCUS_TASKS (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
+            is_completed INTEGER NOT NULL DEFAULT 0, created_at_millis INTEGER NOT NULL
+        )""".trimIndent())
+    }
+
+    private fun seedDefaultPractices(db: SQLiteDatabase) {
+        HabitCatalog.all.forEach { habit ->
+            val values = ContentValues().apply {
+                put("id", habit.id); put("title", habit.title); put("description", habit.description)
+                put("duration", habit.suggestedDuration); put("is_focus_linked", if (habit.isFocusLinked) 1 else 0)
+            }
+            db.insertWithOnConflict(TABLE_DAILY_PRACTICES, null, values, SQLiteDatabase.CONFLICT_IGNORE)
+        }
+    }
+
+    fun getDailyPractices(): List<HabitDefinition> = readableDatabase.query(
+        TABLE_DAILY_PRACTICES, arrayOf("id", "title", "description", "duration", "is_focus_linked"),
+        null, null, null, null, "is_focus_linked DESC, title COLLATE NOCASE ASC"
+    ).use { cursor -> buildList {
+        while (cursor.moveToNext()) add(HabitDefinition(
+            cursor.getString(0), cursor.getString(1), cursor.getString(2), cursor.getString(3), cursor.getInt(4) == 1
+        ))
+    } }
+
+    fun addDailyPractice(title: String, description: String, duration: String) {
+        val values = ContentValues().apply {
+            put("id", "practice_" + java.util.UUID.randomUUID().toString())
+            put("title", title.trim()); put("description", description.trim()); put("duration", duration.trim())
+            put("is_focus_linked", 0)
+        }
+        writableDatabase.insertOrThrow(TABLE_DAILY_PRACTICES, null, values)
+    }
+
+    fun deleteDailyPractice(id: String) {
+        if (id == "focused_session") return
+        writableDatabase.delete(TABLE_DAILY_PRACTICES, "id = ?", arrayOf(id))
+        writableDatabase.delete(TABLE_HABIT_COMPLETIONS, "$COLUMN_HABIT_ID = ?", arrayOf(id))
+    }
+
+    fun getFocusTasks(): List<FocusTask> = readableDatabase.query(
+        TABLE_FOCUS_TASKS, arrayOf("id", "title", "is_completed"), null, null, null, null, "id DESC"
+    ).use { cursor -> buildList {
+        while (cursor.moveToNext()) add(FocusTask(cursor.getLong(0), cursor.getString(1), cursor.getInt(2) == 1))
+    } }
+
+    fun addFocusTask(title: String) {
+        val values = ContentValues().apply {
+            put("title", title.trim()); put("is_completed", 0); put("created_at_millis", System.currentTimeMillis())
+        }
+        writableDatabase.insertOrThrow(TABLE_FOCUS_TASKS, null, values)
+    }
+
+    fun setFocusTaskCompleted(id: Long, completed: Boolean) {
+        val values = ContentValues().apply { put("is_completed", if (completed) 1 else 0) }
+        writableDatabase.update(TABLE_FOCUS_TASKS, values, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun deleteFocusTask(id: Long) {
+        writableDatabase.delete(TABLE_FOCUS_TASKS, "id = ?", arrayOf(id.toString()))
     }
 
     /** Returns the habit IDs completed for the requested local calendar day. */
@@ -299,11 +378,13 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
 
     companion object {
         private const val DATABASE_NAME = "resilio_local.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
 
         private const val TABLE_CHECK_INS = "daily_check_ins"
         private const val TABLE_DAILY_USAGE = "daily_usage"
         private const val TABLE_HABIT_COMPLETIONS = "habit_completions"
+        private const val TABLE_DAILY_PRACTICES = "daily_practices"
+        private const val TABLE_FOCUS_TASKS = "focus_tasks"
 
         private const val COLUMN_DATE_KEY = "date_key"
         private const val COLUMN_STRESS = "stress_level"

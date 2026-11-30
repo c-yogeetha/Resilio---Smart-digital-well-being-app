@@ -12,6 +12,20 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -19,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.team.wellbeing.data.HabitCatalog
+import com.team.wellbeing.data.HabitDefinition
+import com.team.wellbeing.data.FocusTask
 import com.team.wellbeing.data.WellbeingInsights
 import com.team.wellbeing.data.WellbeingRecommendation
 import com.team.wellbeing.data.UsageStatsRepository
@@ -282,138 +298,126 @@ private fun TrendMetricRow(
 @Composable
 internal fun HabitsScreen(
     insights: WellbeingInsights,
+    habits: List<HabitDefinition>,
     completedHabitIds: Set<String>,
-    onHabitCheckedChange: (habitId: String, completed: Boolean) -> Unit,
+    focusTasks: List<FocusTask>,
+    onHabitCheckedChange: (String, Boolean) -> Unit,
+    onAddHabit: (String, String, String) -> Unit,
+    onDeleteHabit: (String) -> Unit,
+    onAddFocusTask: (String) -> Unit,
+    onToggleFocusTask: (Long, Boolean) -> Unit,
+    onDeleteFocusTask: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val completedCount = HabitCatalog.all.count { it.id in completedHabitIds }
-    val progress = completedCount.toFloat() / HabitCatalog.all.size.coerceAtLeast(1)
-
-    Column(
-        modifier
-            .fillMaxSize()
-            .background(ResilioBlack)
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp)
-    ) {
+    var showAdd by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var duration by remember { mutableStateOf("10 minutes") }
+    var taskInput by remember { mutableStateOf("") }
+    val completedCount = habits.count { completedHabitIds.contains(it.id) }
+    Column(modifier.fillMaxSize().background(ResilioBlack).verticalScroll(rememberScrollState()).padding(20.dp)) {
         Spacer(Modifier.height(18.dp))
         Text("SMALL, PRACTICAL EXPERIMENTS", color = ResilioPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         Spacer(Modifier.height(8.dp))
-        Text("Your daily habits", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Your daily practices", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text(
-            "Choose small actions that fit your day. Your progress is saved only on this device.",
-            color = ResilioMuted,
-            fontSize = 12.sp,
-            lineHeight = 18.sp
-        )
-
-        Spacer(Modifier.height(20.dp))
+        Text("Build a routine that fits your day. Add, complete or remove practices whenever you need.", color = ResilioMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
         Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                ) {
-                    Text("TODAY'S PROGRESS", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Text("$completedCount / ${HabitCatalog.all.size}", color = ResilioWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("TODAY'S PROGRESS", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(completedCount.toString() + " / " + habits.size, color = ResilioWhite, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(12.dp))
-                Box(
-                    Modifier.fillMaxWidth().height(8.dp)
-                        .background(ResilioPanel, RoundedCornerShape(50))
-                ) {
-                    Box(
-                        Modifier.fillMaxHeight().fillMaxWidth(progress)
-                            .background(ResilioPurple, RoundedCornerShape(50))
-                    )
+                Box(Modifier.fillMaxWidth().height(8.dp).background(ResilioPanel, RoundedCornerShape(50))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(completedCount.toFloat() / habits.size.coerceAtLeast(1))
+                        .background(ResilioPurple, RoundedCornerShape(50)))
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    if (completedCount == HabitCatalog.all.size) "All done for today. Nice work."
-                    else "No streak pressure. Complete what feels useful today.",
-                    color = ResilioMuted,
-                    fontSize = 10.sp
-                )
             }
         }
-
         Spacer(Modifier.height(20.dp))
-        Text("DAILY PRACTICES", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-        Spacer(Modifier.height(10.dp))
-
-        HabitCatalog.all.forEach { habit ->
-            val completed = habit.id in completedHabitIds
-            Surface(
-                color = if (habit.id == "focused_session") ResilioPanelAlt else ResilioPanel,
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("DAILY PRACTICES", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { showAdd = true }) {
+                Icon(Icons.Outlined.Add, null, tint = ResilioLavender)
+                Text("Add practice", color = ResilioLavender)
+            }
+        }
+        habits.forEach { habit ->
+            val done = completedHabitIds.contains(habit.id)
+            Surface(color = if (habit.isFocusLinked) ResilioPanelAlt else ResilioPanel, shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(
-                            habit.title,
-                            color = if (completed) ResilioLavender else ResilioWhite,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        if (habit.id == "focused_session") {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "LINKED TO HOME FOCUS TIMER",
-                                color = ResilioLavender,
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(habit.description, color = ResilioMuted, fontSize = 11.sp, lineHeight = 16.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            if (completed) "COMPLETED TODAY" else "SUGGESTED · ${habit.suggestedDuration}",
-                            color = ResilioPurple,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
-                        )
+                        Text(habit.title, color = if (done) ResilioLavender else ResilioWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        if (habit.isFocusLinked) Text("LINKED TO HOME FOCUS TIMER", color = ResilioLavender, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(habit.description, color = ResilioMuted, fontSize = 11.sp)
+                        Text(if (done) "COMPLETED TODAY" else "SUGGESTED · " + habit.suggestedDuration, color = ResilioPurple, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
-                    Checkbox(
-                        modifier = if (habit.id == "focused_session") Modifier.testTag("habit-focused_session-checkbox") else Modifier,
-                        checked = completed,
-                        onCheckedChange = { checked -> onHabitCheckedChange(habit.id, checked) },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = ResilioPurple,
-                            uncheckedColor = ResilioMuted
-                        )
-                    )
+                    Checkbox(checked = done, onCheckedChange = { onHabitCheckedChange(habit.id, it) },
+                        colors = CheckboxDefaults.colors(checkedColor = ResilioPurple, uncheckedColor = ResilioMuted),
+                        modifier = if (habit.id == "focused_session") Modifier.testTag("habit-focused_session-checkbox") else Modifier)
+                    if (!habit.isFocusLinked) IconButton(onClick = { onDeleteHabit(habit.id) }) {
+                        Icon(Icons.Outlined.Delete, "Delete practice", tint = ResilioMuted)
+                    }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(9.dp))
         }
-
-        Spacer(Modifier.height(10.dp))
-        Text("BASED ON YOUR RECENT CHECK-INS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(16.dp))
+        Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.CheckCircle, null, tint = ResilioLavender)
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text("FOCUS SESSION TO-DO", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text("Plan what you want to finish in your next focus block.", color = ResilioMuted, fontSize = 10.sp)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    OutlinedTextField(value = taskInput, onValueChange = { taskInput = it }, modifier = Modifier.weight(1f),
+                        singleLine = true, placeholder = { Text("Add a task") })
+                    IconButton(onClick = { if (taskInput.isNotBlank()) { onAddFocusTask(taskInput.trim()); taskInput = "" } },
+                        enabled = taskInput.isNotBlank()) { Icon(Icons.Outlined.Add, "Add task", tint = ResilioLavender) }
+                }
+                if (focusTasks.isEmpty()) Text("Your list is empty. Add one clear task before starting a focus session.", color = ResilioMuted, fontSize = 11.sp)
+                focusTasks.forEach { task ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = task.isCompleted, onCheckedChange = { onToggleFocusTask(task.id, it) })
+                        Text(task.title, Modifier.weight(1f), color = if (task.isCompleted) ResilioMuted else ResilioWhite, fontSize = 12.sp)
+                        IconButton(onClick = { onDeleteFocusTask(task.id) }) { Icon(Icons.Outlined.Delete, "Delete task", tint = ResilioMuted) }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("BASED ON YOUR RECENT CHECK-INS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         insights.recommendations.forEachIndexed { index, recommendation ->
             RecommendationCard(recommendation, index + 1)
             Spacer(Modifier.height(12.dp))
         }
-
-        Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(18.dp)) {
-            Text(
-                "These are optional habit experiments, not medical advice. Untick a habit to undo today's completion. Your daily progress is stored locally.",
-                modifier = Modifier.padding(16.dp),
-                color = ResilioMuted,
-                fontSize = 11.sp,
-                lineHeight = 17.sp
-            )
-        }
         Spacer(Modifier.height(24.dp))
     }
+    if (showAdd) AlertDialog(
+        onDismissRequest = { showAdd = false }, containerColor = ResilioPanelAlt,
+        title = { Text("Add a daily practice", color = ResilioWhite) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Practice name") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, label = { Text("Description") })
+                OutlinedTextField(duration, { duration = it }, label = { Text("Suggested duration") }, singleLine = true)
+            }
+        },
+        confirmButton = { TextButton(enabled = title.isNotBlank(), onClick = {
+            onAddHabit(title.trim(), description.ifBlank { "A practice you chose for your wellbeing." }, duration.ifBlank { "As needed" })
+            title = ""; description = ""; duration = "10 minutes"; showAdd = false
+        }) { Text("Add", color = ResilioLavender) } },
+        dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel", color = ResilioMuted) } }
+    )
 }
 
 @Composable

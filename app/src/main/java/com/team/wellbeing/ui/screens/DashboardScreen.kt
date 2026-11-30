@@ -11,12 +11,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.QueryStats
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -27,6 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import com.team.wellbeing.data.FocusTask
+import com.team.wellbeing.data.HabitCatalog
+import com.team.wellbeing.data.HabitDefinition
 import com.team.wellbeing.data.DailyCheckIn
 import com.team.wellbeing.data.DailyUsageSnapshot
 import com.team.wellbeing.data.FocusSessionTimer
@@ -82,6 +92,8 @@ fun DashboardScreen(
     }
     var insights by remember { mutableStateOf(WellbeingInsights.empty()) }
     var completedHabitIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var habitDefinitions by remember { mutableStateOf(HabitCatalog.all) }
+    var focusTasks by remember { mutableStateOf<List<FocusTask>>(emptyList()) }
     var showDeleteDataConfirmation by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -167,6 +179,9 @@ fun DashboardScreen(
 
     LaunchedEffect(Unit) {
         refreshDashboard()
+        val saved = withContext(Dispatchers.IO) { database.getDailyPractices() to database.getFocusTasks() }
+        habitDefinitions = saved.first
+        focusTasks = saved.second
     }
 
     LaunchedEffect(focusIsRunning, focusDeadlineElapsedMillis) {
@@ -220,24 +235,33 @@ fun DashboardScreen(
     Scaffold(
         containerColor = ResilioBlack,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF110E17)) {
-                listOf("Home", "Insights", "Habits", "Profile").forEachIndexed { index, label ->
-                    NavigationBarItem(
-                        selected = selectedTab == index,
-                        onClick = {
+            Surface(color = Color(0xFF100D18), tonalElevation = 12.dp, shadowElevation = 18.dp,
+                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 9.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                    val navItems = listOf(
+                        Triple("Home", Icons.Outlined.Home, 0),
+                        Triple("Insights", Icons.Outlined.QueryStats, 1),
+                        Triple("Habits", Icons.Outlined.CalendarMonth, 2),
+                        Triple("Profile", Icons.Outlined.PersonOutline, 3)
+                    )
+                    navItems.forEach { (label, icon, index) ->
+                        val selected = selectedTab == index
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable {
                             selectedTab = index
                             if (index == 2) refreshHabitCompletions()
-                        },
-                        icon = { Text(listOf("⌂", "◈", "✦", "○")[index], fontSize = 19.sp) },
-                        label = { Text(label, fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = ResilioLavender,
-                            selectedTextColor = ResilioLavender,
-                            indicatorColor = ResilioPanelAlt,
-                            unselectedIconColor = ResilioMuted,
-                            unselectedTextColor = ResilioMuted
-                        )
-                    )
+                        }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.width(76.dp).height(42.dp).background(
+                                if (selected) Color(0xFF3A2B50).copy(alpha = 0.9f) else Color.Transparent,
+                                RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+                                Icon(icon, contentDescription = label,
+                                    tint = if (selected) ResilioLavender else ResilioMuted, modifier = Modifier.size(26.dp))
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(label, color = if (selected) ResilioLavender else ResilioMuted,
+                                fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
                 }
             }
         }
@@ -245,18 +269,32 @@ fun DashboardScreen(
         when (selectedTab) {
             1 -> InsightsScreen(insights, Modifier.padding(innerPadding))
             2 -> HabitsScreen(
-                insights = insights,
-                completedHabitIds = completedHabitIds,
+                insights = insights, habits = habitDefinitions, completedHabitIds = completedHabitIds,
+                focusTasks = focusTasks,
                 onHabitCheckedChange = { habitId, completed ->
-                    completedHabitIds = if (completed) {
-                        completedHabitIds + habitId
-                    } else {
-                        completedHabitIds - habitId
-                    }
-                    coroutineScope.launch(Dispatchers.IO) {
-                        database.setHabitCompleted(todayKey, habitId, completed)
-                    }
+                    completedHabitIds = if (completed) completedHabitIds + habitId else completedHabitIds - habitId
+                    coroutineScope.launch(Dispatchers.IO) { database.setHabitCompleted(todayKey, habitId, completed) }
                 },
+                onAddHabit = { title, description, duration -> coroutineScope.launch {
+                    habitDefinitions = withContext(Dispatchers.IO) {
+                        database.addDailyPractice(title, description, duration); database.getDailyPractices()
+                    }
+                } },
+                onDeleteHabit = { id -> coroutineScope.launch {
+                    habitDefinitions = withContext(Dispatchers.IO) {
+                        database.deleteDailyPractice(id); database.getDailyPractices()
+                    }
+                    completedHabitIds = withContext(Dispatchers.IO) { database.getCompletedHabitIds(todayKey) }
+                } },
+                onAddFocusTask = { title -> coroutineScope.launch {
+                    focusTasks = withContext(Dispatchers.IO) { database.addFocusTask(title); database.getFocusTasks() }
+                } },
+                onToggleFocusTask = { id, done -> coroutineScope.launch {
+                    focusTasks = withContext(Dispatchers.IO) { database.setFocusTaskCompleted(id, done); database.getFocusTasks() }
+                } },
+                onDeleteFocusTask = { id -> coroutineScope.launch {
+                    focusTasks = withContext(Dispatchers.IO) { database.deleteFocusTask(id); database.getFocusTasks() }
+                } },
                 modifier = Modifier.padding(innerPadding)
             )
             3 -> ProfileScreen(
@@ -275,11 +313,11 @@ fun DashboardScreen(
                     Modifier.size(42.dp).background(ResilioPanelAlt, RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        "R",
-                        color = ResilioLavender,
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.ExtraBold
+                    Icon(
+                        Icons.Outlined.Psychology,
+                        contentDescription = "Resilio brain logo",
+                        tint = ResilioLavender,
+                        modifier = Modifier.size(29.dp)
                     )
                 }
                 Spacer(Modifier.width(11.dp))

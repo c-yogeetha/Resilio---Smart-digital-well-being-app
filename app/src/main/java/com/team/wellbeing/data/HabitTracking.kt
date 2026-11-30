@@ -1,35 +1,19 @@
 package com.team.wellbeing.data
 
-/**
- * Small, optional daily actions the user can track locally.
- * Completion is recorded per local calendar day; the catalogue itself is static.
- */
 data class HabitDefinition(
     val id: String,
     val title: String,
     val description: String,
-    val suggestedDuration: String
+    val suggestedDuration: String,
+    val isFocusLinked: Boolean = false
 )
+
+data class FocusTask(val id: Long, val title: String, val isCompleted: Boolean)
 
 object HabitCatalog {
     val all: List<HabitDefinition> = listOf(
-        HabitDefinition(
-            id = "focused_session",
-            title = "Complete a focus session",
-            description = "Start the Focus Session timer on Home. Resilio marks this habit complete when the timer finishes.",
-            suggestedDuration = "Use the Home timer · 1–60 min"
-        ),
-        HabitDefinition(
-            id = "phone_free_pause",
-            title = "Take a phone-free pause",
-            description = "Choose a short offline activity: stretch, walk, read or simply rest.",
-            suggestedDuration = "20 minutes"
-        ),
-        HabitDefinition(
-            id = "evening_wind_down",
-            title = "Create an evening wind-down",
-            description = "Set your phone aside before bed and choose a calmer activity.",
-            suggestedDuration = "30 minutes"
-        )
+        HabitDefinition("focused_session", "Complete a focus session", "Start the Focus Session timer on Home. Resilio marks this practice complete when the timer finishes.", "Use the Home timer · 1–60 min", true),
+        HabitDefinition("phone_free_pause", "Take a phone-free pause", "Choose a short offline activity: stretch, walk, read or simply rest.", "20 minutes"),
+        HabitDefinition("evening_wind_down", "Create an evening wind-down", "Set your phone aside before bed and choose a calmer activity.", "30 minutes")
     )
 }
