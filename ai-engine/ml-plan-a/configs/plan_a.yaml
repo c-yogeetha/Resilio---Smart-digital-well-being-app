@@ -1,0 +1,62 @@
+dataset:
+  path: ../../research-data/resilio-ml-handoff/extracted/Resilio_ML_Dataset_Handoff/processed/kaggle_model_train_full.csv
+  expected_rows: 15000
+  columns:
+    - age
+    - gender
+    - screen_time_hrs
+    - sleep_hrs
+    - activity_min_day
+    - stress_level
+    - source
+  target: stress_level
+  target_bounds: [1.0, 10.0]
+  reject_duplicate_rows: true
+  feature_bounds:
+    age: [18, 59]
+    screen_time_hrs: [1, 10]
+    sleep_hrs: [4, 9]
+    activity_min_day: [0, 119]
+  categorical_values:
+    gender: [Female, Male, Other]
+
+experiments:
+  A:
+    description: Full documented synthetic-data feature set; benchmark only.
+    features:
+      - age
+      - gender
+      - screen_time_hrs
+      - sleep_hrs
+      - activity_min_day
+    numeric_features:
+      - age
+      - screen_time_hrs
+      - sleep_hrs
+      - activity_min_day
+    categorical_features:
+      - gender
+  B:
+    description: Reduced feature set closer to current Android inputs.
+    features:
+      - screen_time_hrs
+      - sleep_hrs
+    numeric_features:
+      - screen_time_hrs
+      - sleep_hrs
+    categorical_features: []
+
+forbidden_features:
+  - user_id
+  - source
+  - stress_level
+
+evaluation:
+  test_size: 0.2
+  random_seed: 42
+  cross_validation_folds: 5
+  cross_validation_seed: 42
+  candidate_models:
+    - mean
+    - linear
+    - ridge

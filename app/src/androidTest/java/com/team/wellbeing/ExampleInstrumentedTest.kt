@@ -1,14 +1,44 @@
 package com.team.wellbeing
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.database.DatabaseErrorHandler
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.team.wellbeing.data.DailyCheckIn
 import com.team.wellbeing.data.DailyUsageSnapshot
 import com.team.wellbeing.data.ResilioDatabase
+import com.team.wellbeing.data.UsageObservationStatus
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
+
+private class IsolatedDatabaseContext(
+    base: Context,
+    private val directory: File
+) : ContextWrapper(base) {
+    override fun getApplicationContext(): Context = this
+
+    override fun getDatabasePath(name: String): File = File(directory, name)
+
+    override fun openOrCreateDatabase(
+        name: String,
+        mode: Int,
+        factory: SQLiteDatabase.CursorFactory?
+    ): SQLiteDatabase = SQLiteDatabase.openOrCreateDatabase(getDatabasePath(name).absolutePath, factory)
+
+    override fun openOrCreateDatabase(
+        name: String,
+        mode: Int,
+        factory: SQLiteDatabase.CursorFactory?,
+        errorHandler: DatabaseErrorHandler?
+    ): SQLiteDatabase =
+        SQLiteDatabase.openOrCreateDatabase(getDatabasePath(name).absolutePath, factory, errorHandler)
+}
 
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
@@ -174,13 +204,105 @@ class ExampleInstrumentedTest {
         val dateKey = "instrumented-test-update-${System.currentTimeMillis()}"
 
         try {
-            database.saveUsageSnapshot(DailyUsageSnapshot(dateKey, 1_000L, 2, 100L))
-            database.saveUsageSnapshot(DailyUsageSnapshot(dateKey, 2_000L, 3, 200L))
+            database.saveCheckIn(
+                DailyCheckIn(dateKey, 5, 390, 4, System.currentTimeMillis())
+            )
+            database.saveUsageSnapshot(
+                DailyUsageSnapshot(dateKey, 1_000L, 2, 100L, UsageObservationStatus.COMPLETE)
+            )
+            database.saveUsageSnapshot(
+                DailyUsageSnapshot(dateKey, 2_000L, 3, 200L, UsageObservationStatus.COMPLETE)
+            )
 
             val record = database.getRecentWellbeingRecords(dateKey).single()
             assertEquals(2_000L, record.screenTimeMillis)
+            assertEquals(UsageObservationStatus.COMPLETE, record.usageObservationStatus)
+            assertEquals(5, database.getCheckIn(dateKey)?.stressLevel)
+            assertEquals(390, database.getCheckIn(dateKey)?.sleepMinutes)
+            assertEquals(4, database.getCheckIn(dateKey)?.sleepQuality)
         } finally {
             database.close()
+        }
+    }
+
+    @Test
+    fun versionThreeMigrationPreservesCheckInsAndMarksOldUsageUnverified() {
+        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(targetContext.cacheDir, "usage-migration-${System.nanoTime()}")
+        check(directory.mkdirs())
+        val isolatedContext = IsolatedDatabaseContext(targetContext, directory)
+        val databaseName = "resilio_local.db"
+        val dateKey = "2024-01-03"
+
+        val legacyDatabase = object : SQLiteOpenHelper(isolatedContext, databaseName, null, 3) {
+            override fun onCreate(db: SQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE daily_check_ins (
+                        date_key TEXT PRIMARY KEY NOT NULL,
+                        stress_level INTEGER NOT NULL,
+                        sleep_minutes INTEGER NOT NULL,
+                        sleep_quality INTEGER NOT NULL,
+                        updated_at_millis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE daily_usage (
+                        date_key TEXT PRIMARY KEY NOT NULL,
+                        screen_time_millis INTEGER NOT NULL,
+                        apps_with_usage INTEGER NOT NULL,
+                        sampled_at_millis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE habit_completions (
+                        date_key TEXT NOT NULL,
+                        habit_id TEXT NOT NULL,
+                        completed_at_millis INTEGER NOT NULL,
+                        PRIMARY KEY (date_key, habit_id)
+                    )
+                    """.trimIndent()
+                )
+            }
+
+            override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        var upgradedDatabase: ResilioDatabase? = null
+        try {
+            legacyDatabase.writableDatabase.apply {
+                execSQL(
+                    "INSERT INTO daily_check_ins VALUES (?, ?, ?, ?, ?)",
+                    arrayOf<Any?>(dateKey, 6, 420, 3, 100L)
+                )
+                execSQL(
+                    "INSERT INTO daily_usage VALUES (?, ?, ?, ?)",
+                    arrayOf<Any?>(dateKey, 3_600_000L, 4, 200L)
+                )
+            }
+            legacyDatabase.close()
+
+            upgradedDatabase = ResilioDatabase(isolatedContext)
+            val record = upgradedDatabase.getRecentWellbeingRecords(dateKey).single()
+            val checkIn = upgradedDatabase.getCheckIn(dateKey)
+
+            assertEquals(3_600_000L, record.screenTimeMillis)
+            assertEquals(UsageObservationStatus.LEGACY_UNVERIFIED, record.usageObservationStatus)
+            assertNotNull(checkIn)
+            assertEquals(6, checkIn?.stressLevel)
+            assertEquals(420, checkIn?.sleepMinutes)
+            assertEquals(3, checkIn?.sleepQuality)
+        } finally {
+            legacyDatabase.close()
+            upgradedDatabase?.close()
+            File(directory, databaseName).delete()
+            File(directory, "$databaseName-journal").delete()
+            File(directory, "$databaseName-wal").delete()
+            File(directory, "$databaseName-shm").delete()
+            directory.delete()
         }
     }
 }
