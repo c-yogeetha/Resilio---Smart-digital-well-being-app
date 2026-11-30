@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import java.time.LocalDate
+import java.time.LocalTime
 import com.team.wellbeing.ai.WellbeingAdvisor
 import com.team.wellbeing.ai.WellbeingAdvisorResult
 import com.team.wellbeing.baseline.BaselineObservation
@@ -54,6 +55,9 @@ import com.team.wellbeing.data.PhoneUsePurpose
 import com.team.wellbeing.data.DailyUsageSnapshot
 import com.team.wellbeing.data.FocusSessionTimer
 import com.team.wellbeing.data.FocusSessionNotifications
+import com.team.wellbeing.data.LateNightAppUsage
+import com.team.wellbeing.data.LateNightReviewScheduler
+import com.team.wellbeing.data.LateNightUsageRepository
 import com.team.wellbeing.data.ResilioDatabase
 import com.team.wellbeing.data.ScreenTimeSnapshot
 import com.team.wellbeing.data.UsageStatsRepository
@@ -76,7 +80,9 @@ private data class DashboardRefreshState(
     val baseline: PersonalBaselineAnalysis,
     val usageCoverage: UsageCoverageSummary,
     val aiAdvisor: WellbeingAdvisorResult,
-    val completedHabitIds: Set<String>
+    val completedHabitIds: Set<String>,
+    val lateNightUsage: List<LateNightAppUsage>,
+    val lateNightWindowCollected: Boolean
 )
 
 @Composable
@@ -122,6 +128,7 @@ fun DashboardScreen(
     var completedHabitIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var habitDefinitions by remember { mutableStateOf(HabitCatalog.all) }
     var focusTasks by remember { mutableStateOf<List<FocusTask>>(emptyList()) }
+    var lateNightUsage by remember { mutableStateOf<List<LateNightAppUsage>>(emptyList()) }
     var showDeleteDataConfirmation by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -145,6 +152,14 @@ fun DashboardScreen(
                             snapshots = collection.observations
                         )
                     }
+                    val expectedNightDateKey = LateNightUsageRepository.previousNightWindow(refreshTime).first
+                    if (collection.hasUsageAccess && collection.usageStatsServiceAvailable && LocalTime.now().hour >= LateNightUsageRepository.REVIEW_HOUR) {
+                        val nightRows = LateNightUsageRepository.collectPreviousNight(context.applicationContext, refreshTime)
+                        if (nightRows.isNotEmpty()) database.replaceLateNightUsage(nightRows)
+                        database.markLateNightWindowCollected(expectedNightDateKey, refreshTime)
+                    }
+                    val nightReviewRows = database.getLateNightUsage(expectedNightDateKey)
+                    val nightWindowCollected = database.wasLateNightWindowCollected(expectedNightDateKey)
                     val todayUsage = UsageStatsRepository.getTodaySnapshot(context.applicationContext, refreshTime)
                     if (saveUsageSnapshot && todayUsage.hasUsageData) {
                         database.saveUsageSnapshot(DailyUsageSnapshot(
@@ -189,8 +204,16 @@ fun DashboardScreen(
                         insights = WellbeingAnalyzer.analyze(history),
                         baseline = PersonalBaselineEngine.analyze(baselineHistory, current, baselinePolicy),
                         usageCoverage = coverage,
-                        aiAdvisor = WellbeingAdvisor.evaluate(history.firstOrNull()),
-                        completedHabitIds = database.getCompletedHabitIds(refreshDateKey)
+                        aiAdvisor = WellbeingAdvisor.evaluate(
+                            history.firstOrNull(),
+                            lateNightMinutesOverride = if (nightWindowCollected) nightReviewRows.sumOf { it.foregroundMillis }.div(60_000L).toInt() else null,
+                            flaggedLateNightMinutes = if (nightWindowCollected && nightReviewRows.all { it.isReviewed }) {
+                                nightReviewRows.filter { it.shouldFlag }.sumOf { it.foregroundMillis }.div(60_000L).toInt()
+                            } else null
+                        ),
+                        completedHabitIds = database.getCompletedHabitIds(refreshDateKey),
+                        lateNightUsage = nightReviewRows,
+                        lateNightWindowCollected = nightWindowCollected
                     )
                 }
                 if (todayKey != refreshDateKey) return@launch
@@ -201,6 +224,10 @@ fun DashboardScreen(
                 usageCoverage = refreshed.usageCoverage
                 aiAdvisor = refreshed.aiAdvisor
                 completedHabitIds = refreshed.completedHabitIds
+                lateNightUsage = refreshed.lateNightUsage
+                if (refreshed.lateNightUsage.any { !it.isReviewed }) {
+                    LateNightReviewScheduler.notifyReviewAvailable(context, refreshed.lateNightUsage.count { !it.isReviewed })
+                }
             } finally {
                 isRefreshing = false
             }
@@ -226,7 +253,7 @@ fun DashboardScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (!granted) Toast.makeText(context, "Enable notifications to receive focus-session alerts.", Toast.LENGTH_LONG).show()
+        if (!granted) Toast.makeText(context, "Enable notifications for late-night reviews and focus-session alerts.", Toast.LENGTH_LONG).show()
     }
 
     fun requestFocusNotificationPermission() {
@@ -243,7 +270,7 @@ fun DashboardScreen(
         focusDeadlineElapsedMillis = focusNowElapsedMillis() + durationMillis
         focusIsRunning = true
         activeFocusTaskId = taskId
-        selectedTab = 0
+        selectedTab = 2
         if (taskId > 0L) {
             FocusSessionNotifications.scheduleTaskCompletion(context, taskId, taskTitle, focusDeadlineElapsedMillis)
         } else {
@@ -260,7 +287,8 @@ fun DashboardScreen(
                     val csv = withContext(Dispatchers.IO) {
                         WellbeingCsvExporter.build(
                             records = database.getAllWellbeingRecords(),
-                            completedHabitIdsByDate = database.getHabitCompletionsByDate()
+                            completedHabitIdsByDate = database.getHabitCompletionsByDate(),
+                            lateNightUsage = database.getAllLateNightUsage()
                         )
                     }
                     withContext(Dispatchers.IO) {
@@ -277,6 +305,10 @@ fun DashboardScreen(
     }
 
     LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        LateNightReviewScheduler.scheduleNext(context)
         refreshDashboard()
         val saved = withContext(Dispatchers.IO) { database.getDailyPractices() to database.getFocusTasks() }
         habitDefinitions = saved.first
@@ -285,14 +317,15 @@ fun DashboardScreen(
 
     LaunchedEffect(Unit) {
         while (true) {
-            val activeTask = withContext(Dispatchers.IO) {
+            val (savedTasks, activeTask) = withContext(Dispatchers.IO) {
                 val now = System.currentTimeMillis()
                 val due = database.getFocusTasks().firstOrNull {
                     it.scheduledAtMillis != null && it.scheduledAtMillis <= now && it.sessionStartedAtMillis == null && !it.isCompleted
                 }
                 if (due != null) database.markFocusTaskStarted(due.id, due.scheduledAtMillis!!)
-                database.getActiveFocusTask()
+                database.getFocusTasks() to database.getActiveFocusTask()
             }
+            if (focusTasks != savedTasks) focusTasks = savedTasks
             if (activeTask != null && activeFocusTaskId != activeTask.id && !focusIsRunning) {
                 val startedAt = activeTask.sessionStartedAtMillis ?: System.currentTimeMillis()
                 val deadlineWall = startedAt + FocusSessionTimer.durationMillis(activeTask.durationMinutes)
@@ -300,6 +333,7 @@ fun DashboardScreen(
                 focusDurationMinutes = activeTask.durationMinutes
                 focusRemainingMillis = remaining
                 activeFocusTaskId = activeTask.id
+                selectedTab = 2
                 focusTasks = withContext(Dispatchers.IO) { database.getFocusTasks() }
                 if (remaining > 0L) {
                     focusDeadlineElapsedMillis = focusNowElapsedMillis() + remaining
@@ -388,7 +422,7 @@ fun DashboardScreen(
                     val navItems = listOf(
                         Triple("Home", Icons.Outlined.Home, 0),
                         Triple("Insights", Icons.Outlined.QueryStats, 1),
-                        Triple("Habits", Icons.Outlined.CalendarMonth, 2),
+                        Triple("To-do", Icons.Outlined.CalendarMonth, 2),
                         Triple("Profile", Icons.Outlined.PersonOutline, 3)
                     )
                     navItems.forEach { (label, icon, index) ->
@@ -422,15 +456,56 @@ fun DashboardScreen(
             2 -> HabitsScreen(
                 insights = insights, habits = habitDefinitions, completedHabitIds = completedHabitIds,
                 focusTasks = focusTasks,
+                focusRemainingMillis = focusRemainingMillis,
+                focusDurationMinutes = focusDurationMinutes,
+                focusIsRunning = focusIsRunning,
+                onFocusDurationChange = { minutes ->
+                    focusDurationMinutes = minutes
+                    focusRemainingMillis = FocusSessionTimer.durationMillis(minutes)
+                    focusDeadlineElapsedMillis = 0L
+                },
+                onFocusToggle = {
+                    if (focusIsRunning) {
+                        focusRemainingMillis = FocusSessionTimer.remainingMillis(focusDeadlineElapsedMillis, focusNowElapsedMillis())
+                        focusIsRunning = false
+                        if (activeFocusTaskId > 0L) FocusSessionNotifications.cancelTaskCompletion(context, activeFocusTaskId)
+                        else FocusSessionNotifications.cancelManualCompletion(context)
+                    } else {
+                        val duration = if (focusRemainingMillis <= 0L) FocusSessionTimer.durationMillis(focusDurationMinutes) else focusRemainingMillis
+                        val nowWall = System.currentTimeMillis()
+                        val conflicts = focusTasks.any { task ->
+                            val scheduled = task.scheduledAtMillis ?: task.sessionStartedAtMillis
+                            scheduled != null && task.sessionCompletedAtMillis == null && scheduled < nowWall + duration &&
+                                scheduled + FocusSessionTimer.durationMillis(task.durationMinutes) > nowWall
+                        }
+                        if (conflicts) Toast.makeText(context, "A focus task is scheduled during this timer. Finish or reschedule it first.", Toast.LENGTH_LONG).show()
+                        else {
+                            requestFocusNotificationPermission()
+                            focusRemainingMillis = duration
+                            focusDeadlineElapsedMillis = focusNowElapsedMillis() + duration
+                            focusIsRunning = true
+                            if (activeFocusTaskId > 0L) {
+                                val task = focusTasks.firstOrNull { it.id == activeFocusTaskId }
+                                FocusSessionNotifications.scheduleTaskCompletion(context, activeFocusTaskId, task?.title ?: "Focus session", focusDeadlineElapsedMillis)
+                            } else FocusSessionNotifications.scheduleManualCompletion(context, focusDeadlineElapsedMillis)
+                        }
+                    }
+                },
+                onFocusReset = {
+                    focusIsRunning = false
+                    if (activeFocusTaskId > 0L) {
+                        val taskId = activeFocusTaskId
+                        FocusSessionNotifications.cancelTaskCompletion(context, taskId)
+                        coroutineScope.launch(Dispatchers.IO) { database.cancelFocusTaskSession(taskId) }
+                    } else FocusSessionNotifications.cancelManualCompletion(context)
+                    activeFocusTaskId = 0L
+                    focusRemainingMillis = FocusSessionTimer.durationMillis(focusDurationMinutes)
+                    focusDeadlineElapsedMillis = 0L
+                },
                 onHabitCheckedChange = { habitId, completed ->
                     completedHabitIds = if (completed) completedHabitIds + habitId else completedHabitIds - habitId
                     coroutineScope.launch(Dispatchers.IO) { database.setHabitCompleted(todayKey, habitId, completed) }
                 },
-                onAddHabit = { title, description, duration -> coroutineScope.launch {
-                    habitDefinitions = withContext(Dispatchers.IO) {
-                        database.addDailyPractice(title, description, duration); database.getDailyPractices()
-                    }
-                } },
                 onDeleteHabit = { id -> coroutineScope.launch {
                     habitDefinitions = withContext(Dispatchers.IO) {
                         database.deleteDailyPractice(id); database.getDailyPractices()
@@ -440,39 +515,44 @@ fun DashboardScreen(
                 onAddFocusTask = { title, scheduledAtMillis, durationMinutes -> coroutineScope.launch {
                     val result = withContext(Dispatchers.IO) {
                         val existing = database.getFocusTasks()
-                        val newStart = scheduledAtMillis ?: System.currentTimeMillis()
+                        val newStart = scheduledAtMillis?.takeIf { it > 0L } ?: System.currentTimeMillis()
                         val newEnd = newStart + FocusSessionTimer.durationMillis(durationMinutes)
-                        val conflictsWithTask = existing.any { task ->
+                        val conflictsWithTask = scheduledAtMillis != null && existing.any { task ->
                             val existingStart = task.scheduledAtMillis ?: task.sessionStartedAtMillis
                             val existingEnd = existingStart?.plus(FocusSessionTimer.durationMillis(task.durationMinutes))
                             task.sessionCompletedAtMillis == null && existingStart != null && existingEnd != null &&
                                 newStart < existingEnd && existingStart < newEnd
                         }
-                        val conflictsWithRunningTimer = focusIsRunning && newStart <
+                        val conflictsWithRunningTimer = scheduledAtMillis != null && focusIsRunning && newStart <
                             (System.currentTimeMillis() + focusRemainingMillis) &&
                             System.currentTimeMillis() < newEnd
                         if (conflictsWithTask || conflictsWithRunningTimer) {
                             null
                         } else {
-                            val id = database.addFocusTask(title, scheduledAtMillis, durationMinutes)
+                            val id = database.addFocusTask(title, scheduledAtMillis?.takeIf { it > 0L }, durationMinutes)
                             id to database.getFocusTasks()
                         }
                     }
                     if (result == null) {
                         Toast.makeText(context, "Another focus session overlaps that time. Choose a different start time.", Toast.LENGTH_LONG).show()
                     } else {
-                        requestFocusNotificationPermission()
                         val (id, updatedTasks) = result
                         focusTasks = updatedTasks
-                        if (scheduledAtMillis == null) {
-                            focusTasks = withContext(Dispatchers.IO) {
-                                database.markFocusTaskStarted(id, System.currentTimeMillis())
-                                database.getFocusTasks()
+                        when {
+                            scheduledAtMillis == -1L -> {
+                                requestFocusNotificationPermission()
+                                focusTasks = withContext(Dispatchers.IO) {
+                                    database.markFocusTaskStarted(id, System.currentTimeMillis())
+                                    database.getFocusTasks()
+                                }
+                                beginFocusSession(durationMinutes, id, title)
                             }
-                            beginFocusSession(durationMinutes, id, title)
-                        } else {
-                            FocusSessionNotifications.scheduleTaskStart(context, id, title, scheduledAtMillis, durationMinutes)
-                            Toast.makeText(context, "Focus task scheduled.", Toast.LENGTH_SHORT).show()
+                            scheduledAtMillis != null -> {
+                                requestFocusNotificationPermission()
+                                FocusSessionNotifications.scheduleTaskStart(context, id, title, scheduledAtMillis, durationMinutes)
+                                Toast.makeText(context, "Focus task scheduled.", Toast.LENGTH_SHORT).show()
+                            }
+                            else -> Toast.makeText(context, "To-do saved for later.", Toast.LENGTH_SHORT).show()
                         }
                     }
                 } },
@@ -486,6 +566,28 @@ fun DashboardScreen(
                         }
                     }
                     focusTasks = withContext(Dispatchers.IO) { database.setFocusTaskCompleted(id, done); database.getFocusTasks() }
+                } },
+                onStartFocusTask = { id -> coroutineScope.launch {
+                    val task = withContext(Dispatchers.IO) { database.getFocusTasks().firstOrNull { it.id == id } }
+                    if (task != null && !task.isCompleted) {
+                        val now = System.currentTimeMillis()
+                        val end = now + FocusSessionTimer.durationMillis(task.durationMinutes)
+                        val overlapsScheduled = focusTasks.any { other ->
+                            val start = other.scheduledAtMillis ?: other.sessionStartedAtMillis
+                            other.id != id && other.sessionCompletedAtMillis == null && start != null &&
+                                now < start + FocusSessionTimer.durationMillis(other.durationMinutes) && start < end
+                        }
+                        when {
+                            focusIsRunning -> Toast.makeText(context, "Finish or pause the current focus session first.", Toast.LENGTH_LONG).show()
+                            overlapsScheduled -> Toast.makeText(context, "This overlaps another scheduled focus session. Reschedule that task first.", Toast.LENGTH_LONG).show()
+                            else -> {
+                                requestFocusNotificationPermission()
+                                withContext(Dispatchers.IO) { database.markFocusTaskStarted(id, now) }
+                                focusTasks = withContext(Dispatchers.IO) { database.getFocusTasks() }
+                                beginFocusSession(task.durationMinutes, id, task.title)
+                            }
+                        }
+                    }
                 } },
                 onDeleteFocusTask = { id -> coroutineScope.launch {
                     FocusSessionNotifications.cancelTaskStart(context, id)
@@ -564,6 +666,20 @@ fun DashboardScreen(
                 fontSize = 13.sp
             )
 
+            if (lateNightUsage.isNotEmpty()) {
+                Spacer(Modifier.height(18.dp))
+                LateNightReviewCard(
+                    rows = lateNightUsage,
+                    onSaveReview = { reviewed ->
+                        coroutineScope.launch {
+                            withContext(Dispatchers.IO) { database.saveLateNightReview(reviewed) }
+                            lateNightUsage = withContext(Dispatchers.IO) { database.getLateNightUsage(reviewed.dateKey) }
+                            refreshDashboard()
+                        }
+                    }
+                )
+            }
+
             Spacer(Modifier.height(22.dp))
             Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(24.dp)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp)) {
@@ -613,66 +729,6 @@ fun DashboardScreen(
                     }
                 }
             }
-
-            Spacer(Modifier.height(22.dp))
-            FocusSessionCard(
-                remainingMillis = focusRemainingMillis,
-                durationMinutes = focusDurationMinutes,
-                isRunning = focusIsRunning,
-                onDurationChange = { minutes ->
-                    focusDurationMinutes = minutes
-                    focusRemainingMillis = FocusSessionTimer.durationMillis(minutes)
-                    focusDeadlineElapsedMillis = 0L
-                },
-                onToggle = {
-                    if (focusIsRunning) {
-                        focusRemainingMillis = FocusSessionTimer.remainingMillis(
-                            deadlineElapsedMillis = focusDeadlineElapsedMillis,
-                            nowElapsedMillis = focusNowElapsedMillis()
-                        )
-                        focusIsRunning = false
-                        if (activeFocusTaskId > 0L) FocusSessionNotifications.cancelTaskCompletion(context, activeFocusTaskId)
-                        else FocusSessionNotifications.cancelManualCompletion(context)
-                    } else {
-                        val duration = if (focusRemainingMillis <= 0L) {
-                            FocusSessionTimer.durationMillis(focusDurationMinutes)
-                        } else {
-                            focusRemainingMillis
-                        }
-                        val nowWall = System.currentTimeMillis()
-                        val conflictsWithScheduledTask = focusTasks.any { task ->
-                            val scheduled = task.scheduledAtMillis ?: task.sessionStartedAtMillis
-                            scheduled != null && task.sessionCompletedAtMillis == null &&
-                                scheduled < nowWall + duration && scheduled + FocusSessionTimer.durationMillis(task.durationMinutes) > nowWall
-                        }
-                        if (conflictsWithScheduledTask) {
-                            Toast.makeText(context, "A focus task is scheduled during this timer. Finish or reschedule it first.", Toast.LENGTH_LONG).show()
-                        } else {
-                            requestFocusNotificationPermission()
-                            focusRemainingMillis = duration
-                            focusDeadlineElapsedMillis = focusNowElapsedMillis() + duration
-                            focusIsRunning = true
-                            if (activeFocusTaskId > 0L) {
-                                val task = focusTasks.firstOrNull { it.id == activeFocusTaskId }
-                                FocusSessionNotifications.scheduleTaskCompletion(context, activeFocusTaskId, task?.title ?: "Focus session", focusDeadlineElapsedMillis)
-                            } else {
-                                FocusSessionNotifications.scheduleManualCompletion(context, focusDeadlineElapsedMillis)
-                            }
-                        }
-                    }
-                },
-                onReset = {
-                    focusIsRunning = false
-                    if (activeFocusTaskId > 0L) {
-                        val taskId = activeFocusTaskId
-                        FocusSessionNotifications.cancelTaskCompletion(context, taskId)
-                        coroutineScope.launch(Dispatchers.IO) { database.cancelFocusTaskSession(taskId) }
-                    } else FocusSessionNotifications.cancelManualCompletion(context)
-                    activeFocusTaskId = 0L
-                    focusRemainingMillis = FocusSessionTimer.durationMillis(focusDurationMinutes)
-                    focusDeadlineElapsedMillis = 0L
-                }
-            )
 
             Spacer(Modifier.height(26.dp))
             Row(
@@ -900,7 +956,7 @@ fun DashboardScreen(
                             checked = includeLateNightEstimate,
                             onCheckedChange = { includeLateNightEstimate = it }
                         )
-                        Text("Add an estimate of phone use after 10 pm before bed", color = ResilioMuted, fontSize = 11.sp)
+                        Text("Add a manual late-night estimate (only if automatic tracking is unavailable)", color = ResilioMuted, fontSize = 11.sp)
                     }
                     if (includeLateNightEstimate) {
                         Text(
@@ -915,7 +971,7 @@ fun DashboardScreen(
                             valueRange = 0f..180f,
                             steps = 35
                         )
-                        Text("Optional self-report; Resilio does not measure late-night use automatically.", color = ResilioMuted, fontSize = 10.sp)
+                        Text("Automatic tracking uses the 10:30 PM–5:00 AM window when Usage Access is enabled. This estimate is only a fallback.", color = ResilioMuted, fontSize = 10.sp)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(

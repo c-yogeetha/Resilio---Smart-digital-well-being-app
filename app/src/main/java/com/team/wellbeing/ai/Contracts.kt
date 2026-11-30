@@ -21,7 +21,9 @@ data class AdviceInput(
     val stress: Int?,               // 1..10 self-report
     val mainPurpose: Purpose = Purpose.UNKNOWN,
     val usageSource: String = "NONE", // LIVE | MANUAL | DEMO | NONE (display only)
-    val constraints: UserConstraints = UserConstraints()
+    val constraints: UserConstraints = UserConstraints(),
+    val flaggedLateNightMinutes: Int? = null // reviewed as unintentional or non-productive
+
 )
 
 data class Recommendation(

@@ -19,6 +19,8 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
         createDailyPracticesTable(db)
         createFocusTasksTable(db)
         seedDefaultPractices(db)
+        createLateNightUsageTable(db)
+        createLateNightWindowsTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -43,6 +45,15 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
             db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 25")
             db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN session_started_at_millis INTEGER")
             db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN session_completed_at_millis INTEGER")
+        }
+        if (oldVersion < 8) {
+            createLateNightUsageTable(db)
+        }
+        if (oldVersion < 9) {
+            createLateNightWindowsTable(db)
+        }
+        if (oldVersion in 8..9) {
+            db.execSQL("ALTER TABLE $TABLE_LATE_NIGHT_USAGE ADD COLUMN activity_detail TEXT")
         }
         if (oldVersion < 6) {
             db.execSQL("ALTER TABLE $TABLE_CHECK_INS ADD COLUMN $COLUMN_LATE_NIGHT_MINUTES INTEGER")
@@ -110,6 +121,103 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
             scheduled_at_millis INTEGER, duration_minutes INTEGER NOT NULL DEFAULT 25,
             session_started_at_millis INTEGER, session_completed_at_millis INTEGER
         )""".trimIndent())
+    }
+
+    private fun createLateNightWindowsTable(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS $TABLE_LATE_NIGHT_WINDOWS (
+            date_key TEXT PRIMARY KEY NOT NULL, collected_at_millis INTEGER NOT NULL
+        )""".trimIndent())
+    }
+
+    fun markLateNightWindowCollected(dateKey: String, collectedAtMillis: Long) {
+        val values = ContentValues().apply { put("date_key", dateKey); put("collected_at_millis", collectedAtMillis) }
+        writableDatabase.insertWithOnConflict(TABLE_LATE_NIGHT_WINDOWS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun wasLateNightWindowCollected(dateKey: String): Boolean = readableDatabase.query(
+        TABLE_LATE_NIGHT_WINDOWS, arrayOf("date_key"), "date_key = ?", arrayOf(dateKey), null, null, null
+    ).use { it.moveToFirst() }
+
+    private fun createLateNightUsageTable(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS $TABLE_LATE_NIGHT_USAGE (
+            date_key TEXT NOT NULL, package_name TEXT NOT NULL, app_label TEXT NOT NULL,
+            foreground_millis INTEGER NOT NULL, activity TEXT, activity_detail TEXT, intentional INTEGER, productive INTEGER,
+            PRIMARY KEY(date_key, package_name)
+        )""".trimIndent())
+    }
+
+    fun replaceLateNightUsage(rows: List<LateNightAppUsage>) {
+        if (rows.isEmpty()) return
+        val dateKey = rows.first().dateKey
+        writableDatabase.beginTransaction()
+        try {
+            rows.forEach { row ->
+                val values = ContentValues().apply {
+                    put("date_key", row.dateKey); put("package_name", row.packageName); put("app_label", row.appLabel)
+                    put("foreground_millis", row.foregroundMillis)
+                }
+                val updated = writableDatabase.update(TABLE_LATE_NIGHT_USAGE, ContentValues().apply {
+                    put("app_label", row.appLabel); put("foreground_millis", row.foregroundMillis)
+                }, "date_key = ? AND package_name = ?", arrayOf(row.dateKey, row.packageName))
+                if (updated == 0) writableDatabase.insertOrThrow(TABLE_LATE_NIGHT_USAGE, null, values)
+            }
+            writableDatabase.setTransactionSuccessful()
+        } finally { writableDatabase.endTransaction() }
+    }
+
+    fun getLateNightUsage(dateKey: String): List<LateNightAppUsage> = readableDatabase.query(
+        TABLE_LATE_NIGHT_USAGE, arrayOf("date_key", "package_name", "app_label", "foreground_millis", "activity", "activity_detail", "intentional", "productive"),
+        "date_key = ?", arrayOf(dateKey), null, null, "foreground_millis DESC"
+    ).use { cursor -> buildList {
+        while (cursor.moveToNext()) add(LateNightAppUsage(
+            dateKey = cursor.getString(0), packageName = cursor.getString(1), appLabel = cursor.getString(2), foregroundMillis = cursor.getLong(3),
+            activity = if (cursor.isNull(4)) null else cursor.getString(4),
+            activityDetail = if (cursor.isNull(5)) null else cursor.getString(5),
+            intentional = if (cursor.isNull(6)) null else cursor.getInt(6) == 1,
+            productive = if (cursor.isNull(7)) null else cursor.getInt(7) == 1
+        ))
+    } }
+
+    fun getAllLateNightUsage(): List<LateNightAppUsage> = readableDatabase.query(
+        TABLE_LATE_NIGHT_USAGE, arrayOf("date_key", "package_name", "app_label", "foreground_millis", "activity", "activity_detail", "intentional", "productive"),
+        null, null, null, null, "date_key ASC, foreground_millis DESC"
+    ).use { cursor -> buildList {
+        while (cursor.moveToNext()) add(LateNightAppUsage(
+            dateKey = cursor.getString(0), packageName = cursor.getString(1), appLabel = cursor.getString(2), foregroundMillis = cursor.getLong(3),
+            activity = if (cursor.isNull(4)) null else cursor.getString(4),
+            activityDetail = if (cursor.isNull(5)) null else cursor.getString(5),
+            intentional = if (cursor.isNull(6)) null else cursor.getInt(6) == 1,
+            productive = if (cursor.isNull(7)) null else cursor.getInt(7) == 1
+        ))
+    } }
+
+    fun getLatestLateNightUsage(): List<LateNightAppUsage> {
+        val latestDate = readableDatabase.rawQuery("SELECT MAX(date_key) FROM $TABLE_LATE_NIGHT_USAGE", null).use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
+        } ?: return emptyList()
+        return getLateNightUsage(latestDate)
+    }
+
+    fun getPendingLateNightReviews(): List<LateNightAppUsage> = readableDatabase.query(
+        TABLE_LATE_NIGHT_USAGE, arrayOf("date_key", "package_name", "app_label", "foreground_millis", "activity", "activity_detail", "intentional", "productive"),
+        "activity IS NULL OR intentional IS NULL OR productive IS NULL", null, null, null, "date_key DESC, foreground_millis DESC"
+    ).use { cursor -> buildList {
+        while (cursor.moveToNext()) add(LateNightAppUsage(
+            dateKey = cursor.getString(0), packageName = cursor.getString(1), appLabel = cursor.getString(2), foregroundMillis = cursor.getLong(3),
+            activity = if (cursor.isNull(4)) null else cursor.getString(4),
+            activityDetail = if (cursor.isNull(5)) null else cursor.getString(5),
+            intentional = if (cursor.isNull(6)) null else cursor.getInt(6) == 1,
+            productive = if (cursor.isNull(7)) null else cursor.getInt(7) == 1
+        ))
+    } }
+
+    fun saveLateNightReview(row: LateNightAppUsage) {
+        val values = ContentValues().apply {
+            put("activity", row.activity); put("activity_detail", row.activityDetail)
+            row.intentional?.let { put("intentional", if (it) 1 else 0) }
+            row.productive?.let { put("productive", if (it) 1 else 0) }
+        }
+        writableDatabase.update(TABLE_LATE_NIGHT_USAGE, values, "date_key = ? AND package_name = ?", arrayOf(row.dateKey, row.packageName))
     }
 
     private fun seedDefaultPractices(db: SQLiteDatabase) {
@@ -502,6 +610,8 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
         try {
             writableDatabase.delete(TABLE_CHECK_INS, null, null)
             writableDatabase.delete(TABLE_DAILY_USAGE, null, null)
+            writableDatabase.delete(TABLE_LATE_NIGHT_USAGE, null, null)
+            writableDatabase.delete(TABLE_LATE_NIGHT_WINDOWS, null, null)
             writableDatabase.delete(TABLE_HABIT_COMPLETIONS, null, null)
             writableDatabase.delete(TABLE_FOCUS_TASKS, null, null)
             writableDatabase.delete(TABLE_DAILY_PRACTICES, null, null)
@@ -514,13 +624,15 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
 
     companion object {
         private const val DATABASE_NAME = "resilio_local.db"
-        private const val DATABASE_VERSION = 7
+        private const val DATABASE_VERSION = 10
 
         private const val TABLE_CHECK_INS = "daily_check_ins"
         private const val TABLE_DAILY_USAGE = "daily_usage"
         private const val TABLE_HABIT_COMPLETIONS = "habit_completions"
         private const val TABLE_DAILY_PRACTICES = "daily_practices"
         private const val TABLE_FOCUS_TASKS = "focus_tasks"
+        private const val TABLE_LATE_NIGHT_USAGE = "late_night_usage"
+        private const val TABLE_LATE_NIGHT_WINDOWS = "late_night_windows"
 
         private const val COLUMN_DATE_KEY = "date_key"
         private const val COLUMN_STRESS = "stress_level"

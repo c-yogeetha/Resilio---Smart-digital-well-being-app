@@ -55,6 +55,7 @@ import com.team.wellbeing.data.WellbeingRecommendation
 import com.team.wellbeing.data.UsageStatsRepository
 import com.team.wellbeing.data.formatSleepDuration
 import com.team.wellbeing.data.recentCheckInRecords
+import com.team.wellbeing.ui.components.FocusSessionCard
 import com.team.wellbeing.ui.components.ResilioBlack
 import com.team.wellbeing.ui.components.ResilioLavender
 import com.team.wellbeing.ui.components.ResilioMuted
@@ -415,118 +416,117 @@ internal fun HabitsScreen(
     completedHabitIds: Set<String>,
     focusTasks: List<FocusTask>,
     onHabitCheckedChange: (String, Boolean) -> Unit,
-    onAddHabit: (String, String, String) -> Unit,
     onDeleteHabit: (String) -> Unit,
     onAddFocusTask: (String, Long?, Int) -> Unit,
     onToggleFocusTask: (Long, Boolean) -> Unit,
     onDeleteFocusTask: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focusRemainingMillis: Long = 1_500_000L,
+    focusDurationMinutes: Int = 25,
+    focusIsRunning: Boolean = false,
+    onFocusDurationChange: (Int) -> Unit = {},
+    onFocusToggle: () -> Unit = {},
+    onFocusReset: () -> Unit = {},
+    onStartFocusTask: (Long) -> Unit = {}
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var duration by remember { mutableStateOf("10 minutes") }
-    var taskInput by remember { mutableStateOf("") }
-    var taskDurationInput by remember { mutableStateOf("25") }
-    var showFocusTaskPrompt by remember { mutableStateOf(false) }
+    var duration by remember { mutableStateOf("25") }
     val context = LocalContext.current
-    val completedCount = habits.count { completedHabitIds.contains(it.id) }
+    val visibleHabits = habits.filterNot { it.id == "focused_session" }
+    val completedCount = visibleHabits.count { completedHabitIds.contains(it.id) } + focusTasks.count { it.isCompleted }
+    val totalCount = visibleHabits.size + focusTasks.size
+
     Column(modifier.fillMaxSize().background(ResilioBlack).verticalScroll(rememberScrollState()).padding(20.dp)) {
         Spacer(Modifier.height(18.dp))
-        Text("SMALL, PRACTICAL EXPERIMENTS", color = ResilioPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text("PLAN YOUR DAY", color = ResilioPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         Spacer(Modifier.height(8.dp))
-        Text("Your daily practices", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Your to-do list", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("Build a routine that fits your day. Add, complete or remove practices whenever you need.", color = ResilioMuted, fontSize = 12.sp)
+        Text("Keep practices, study tasks and focus sessions together. Start now, schedule a session, or save it for later.", color = ResilioMuted, fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
         Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("TODAY'S PROGRESS", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(completedCount.toString() + " / " + habits.size, color = ResilioWhite, fontWeight = FontWeight.Bold)
+                    Text("$completedCount / $totalCount", color = ResilioWhite, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth().height(8.dp).background(ResilioPanel, RoundedCornerShape(50))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(completedCount.toFloat() / habits.size.coerceAtLeast(1))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(if (totalCount == 0) 0f else completedCount.toFloat() / totalCount)
                         .background(ResilioPurple, RoundedCornerShape(50)))
                 }
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
+        FocusSessionCard(
+            remainingMillis = focusRemainingMillis,
+            durationMinutes = focusDurationMinutes,
+            isRunning = focusIsRunning,
+            onDurationChange = onFocusDurationChange,
+            onToggle = onFocusToggle,
+            onReset = onFocusReset
+        )
+        Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("DAILY PRACTICES", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+            Text("ALL TASKS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { showAdd = true }) {
                 Icon(Icons.Outlined.Add, null, tint = ResilioLavender)
-                Text("Add practice", color = ResilioLavender)
+                Text("Add to-do", color = ResilioLavender)
             }
         }
-        habits.forEach { habit ->
+
+        visibleHabits.forEach { habit ->
             val done = completedHabitIds.contains(habit.id)
-            Surface(color = if (habit.isFocusLinked) ResilioPanelAlt else ResilioPanel, shape = RoundedCornerShape(18.dp)) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(habit.title, color = if (done) ResilioLavender else ResilioWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        if (habit.isFocusLinked) Text("LINKED TO HOME FOCUS TIMER", color = ResilioLavender, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        Text(habit.description, color = ResilioMuted, fontSize = 11.sp)
-                        Text(if (done) "COMPLETED TODAY" else "SUGGESTED · " + habit.suggestedDuration, color = ResilioPurple, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    }
+            Surface(color = ResilioPanel, shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Checkbox(checked = done, onCheckedChange = { onHabitCheckedChange(habit.id, it) },
-                        colors = CheckboxDefaults.colors(checkedColor = ResilioPurple, uncheckedColor = ResilioMuted),
-                        modifier = if (habit.id == "focused_session") Modifier.testTag("habit-focused_session-checkbox") else Modifier)
+                        colors = CheckboxDefaults.colors(checkedColor = ResilioPurple, uncheckedColor = ResilioMuted))
+                    Column(Modifier.weight(1f)) {
+                        Text(habit.title, color = if (done) ResilioMuted else ResilioWhite, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(habit.suggestedDuration, color = ResilioLavender, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { onAddFocusTask(habit.title, -1L, duration.toIntOrNull()?.coerceIn(1, 60) ?: 10) }, enabled = !done) {
+                        Text("Focus", color = ResilioLavender)
+                    }
                     if (!habit.isFocusLinked) IconButton(onClick = { onDeleteHabit(habit.id) }) {
                         Icon(Icons.Outlined.Delete, "Delete practice", tint = ResilioMuted)
                     }
                 }
             }
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(16.dp))
-        Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CheckCircle, null, tint = ResilioLavender)
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text("FOCUS SESSION TO-DO", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text("Plan what you want to finish in your next focus block.", color = ResilioMuted, fontSize = 10.sp)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    OutlinedTextField(value = taskInput, onValueChange = { taskInput = it }, modifier = Modifier.weight(1f).testTag("focus-task-input"),
-                        singleLine = true, placeholder = { Text("Add a task") })
-                    IconButton(onClick = { if (taskInput.isNotBlank()) showFocusTaskPrompt = true },
-                        enabled = taskInput.isNotBlank()) { Icon(Icons.Outlined.Add, "Add task", tint = ResilioLavender) }
-                }
-                OutlinedTextField(
-                    value = taskDurationInput,
-                    onValueChange = { value -> if (value.length <= 2 && value.all(Char::isDigit)) taskDurationInput = value },
-                    label = { Text("Focus timer length (1–60 minutes)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (focusTasks.isEmpty()) Text("Your list is empty. Add one clear task before starting a focus session.", color = ResilioMuted, fontSize = 11.sp)
-                focusTasks.forEach { task ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(checked = task.isCompleted, onCheckedChange = { onToggleFocusTask(task.id, it) })
-                        Column(Modifier.weight(1f)) {
-                            Text(task.title, color = if (task.isCompleted) ResilioMuted else ResilioWhite, fontSize = 12.sp)
-                            val scheduleLabel = when {
-                                task.sessionCompletedAtMillis != null -> "SESSION COMPLETED"
-                                task.sessionStartedAtMillis != null -> "SESSION IN PROGRESS"
-                                task.scheduledAtMillis != null -> "Scheduled · ${SimpleDateFormat("EEE, d MMM · h:mm a", Locale.getDefault()).format(task.scheduledAtMillis)}"
-                                else -> "Not scheduled"
-                            }
-                            Text("$scheduleLabel · ${task.durationMinutes} min", color = ResilioLavender, fontSize = 9.sp)
+
+        focusTasks.forEach { task ->
+            Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = task.isCompleted, onCheckedChange = { onToggleFocusTask(task.id, it) },
+                        colors = CheckboxDefaults.colors(checkedColor = ResilioPurple, uncheckedColor = ResilioMuted))
+                    Column(Modifier.weight(1f)) {
+                        Text(task.title, color = if (task.isCompleted) ResilioMuted else ResilioWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        val scheduleLabel = when {
+                            task.sessionCompletedAtMillis != null -> "Completed"
+                            task.sessionStartedAtMillis != null -> "Focus session in progress"
+                            task.scheduledAtMillis != null -> "Scheduled · ${SimpleDateFormat("EEE, d MMM · h:mm a", Locale.getDefault()).format(task.scheduledAtMillis)}"
+                            else -> "Later · ${task.durationMinutes} min timer"
                         }
-                        IconButton(onClick = { onDeleteFocusTask(task.id) }) { Icon(Icons.Outlined.Delete, "Delete task", tint = ResilioMuted) }
+                        Text(scheduleLabel, color = ResilioLavender, fontSize = 9.sp)
+                    }
+                    if (!task.isCompleted && task.sessionStartedAtMillis == null && task.scheduledAtMillis == null) {
+                        TextButton(onClick = { onStartFocusTask(task.id) }) { Text("Start", color = ResilioLavender) }
+                    }
+                    IconButton(onClick = { onDeleteFocusTask(task.id) }) {
+                        Icon(Icons.Outlined.Delete, "Delete task", tint = ResilioMuted)
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(20.dp))
-        Text("BASED ON YOUR RECENT CHECK-INS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        if (totalCount == 0) Text("Your list is empty. Add a task or practice to get started.", color = ResilioMuted, fontSize = 12.sp)
+
+        Spacer(Modifier.height(18.dp))
+        Text("SUGGESTED FROM YOUR RECENT CHECK-INS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         insights.recommendations.forEachIndexed { index, recommendation ->
             RecommendationCard(recommendation, index + 1)
@@ -534,76 +534,55 @@ internal fun HabitsScreen(
         }
         Spacer(Modifier.height(24.dp))
     }
-    if (showFocusTaskPrompt) AlertDialog(
-        onDismissRequest = { showFocusTaskPrompt = false },
-        containerColor = ResilioPanelAlt,
-        title = { Text("When should this focus task start?", color = ResilioWhite) },
+
+    if (showAdd) AlertDialog(
+        onDismissRequest = { showAdd = false }, containerColor = ResilioPanelAlt,
+        title = { Text("Add a to-do", color = ResilioWhite) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(taskInput.trim(), color = ResilioLavender, fontWeight = FontWeight.SemiBold)
-                Text("The timer will run for ${taskDurationInput.toIntOrNull()?.coerceIn(1, 60) ?: 25} minutes.", color = ResilioMuted, fontSize = 12.sp)
-                Text("Start now to begin immediately, or schedule a start time. Resilio will notify you when it is time.", color = ResilioMuted, fontSize = 11.sp)
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("What do you want to do?") }, singleLine = true, modifier = Modifier.testTag("focus-task-input"))
+                OutlinedTextField(value = duration, onValueChange = { value -> if (value.length <= 2 && value.all(Char::isDigit)) duration = value },
+                    label = { Text("Timer length (1–60 minutes)") }, singleLine = true)
+                Text("Choose when you want to work on it.", color = ResilioMuted, fontSize = 11.sp)
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val minutes = taskDurationInput.toIntOrNull()?.coerceIn(1, 60) ?: 25
-                onAddFocusTask(taskInput.trim(), null, minutes)
-                taskInput = ""
-                showFocusTaskPrompt = false
+            TextButton(enabled = title.isNotBlank(), onClick = {
+                onAddFocusTask(title.trim(), -1L, duration.toIntOrNull()?.coerceIn(1, 60) ?: 25)
+                title = ""; showAdd = false
             }) { Text("Start now", color = ResilioLavender) }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = {
-                    val minutes = taskDurationInput.toIntOrNull()?.coerceIn(1, 60) ?: 25
+                TextButton(enabled = title.isNotBlank(), onClick = {
                     val now = Calendar.getInstance()
                     val selected = Calendar.getInstance().apply { timeInMillis = now.timeInMillis + 60L * 60L * 1000L }
-                    DatePickerDialog(
-                        context,
-                        { _, year, month, day ->
-                            TimePickerDialog(
-                                context,
-                                { _, hour, minute ->
-                                    val startAt = Calendar.getInstance().apply {
-                                        set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
-                                        set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-                                    }.timeInMillis
-                                    if (startAt <= System.currentTimeMillis()) {
-                                        Toast.makeText(context, "Choose a future time for this focus session.", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        onAddFocusTask(taskInput.trim(), startAt, minutes)
-                                        taskInput = ""
-                                        showFocusTaskPrompt = false
-                                    }
-                                },
-                                selected.get(Calendar.HOUR_OF_DAY), selected.get(Calendar.MINUTE), false
-                            ).show()
-                        },
-                        selected.get(Calendar.YEAR), selected.get(Calendar.MONTH), selected.get(Calendar.DAY_OF_MONTH)
-                    ).apply { datePicker.minDate = System.currentTimeMillis() }.show()
-                }) { Text("Schedule later", color = ResilioLavender) }
-                TextButton(onClick = { showFocusTaskPrompt = false }) { Text("Cancel", color = ResilioMuted) }
+                    DatePickerDialog(context, { _, year, month, day ->
+                        TimePickerDialog(context, { _, hour, minute ->
+                            val startAt = Calendar.getInstance().apply {
+                                set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
+                                set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                            if (startAt <= System.currentTimeMillis()) {
+                                Toast.makeText(context, "Choose a future time.", Toast.LENGTH_LONG).show()
+                            } else {
+                                onAddFocusTask(title.trim(), startAt, duration.toIntOrNull()?.coerceIn(1, 60) ?: 25)
+                                title = ""; showAdd = false
+                            }
+                        }, selected.get(Calendar.HOUR_OF_DAY), selected.get(Calendar.MINUTE), false).show()
+                    }, selected.get(Calendar.YEAR), selected.get(Calendar.MONTH), selected.get(Calendar.DAY_OF_MONTH)).apply {
+                        datePicker.minDate = System.currentTimeMillis()
+                    }.show()
+                }) { Text("Schedule", color = ResilioLavender) }
+                TextButton(enabled = title.isNotBlank(), onClick = {
+                    onAddFocusTask(title.trim(), null, duration.toIntOrNull()?.coerceIn(1, 60) ?: 25)
+                    title = ""; showAdd = false
+                }) { Text("Later", color = ResilioLavender) }
+                TextButton(onClick = { showAdd = false }) { Text("Cancel", color = ResilioMuted) }
             }
         }
     )
 
-    if (showAdd) AlertDialog(
-        onDismissRequest = { showAdd = false }, containerColor = ResilioPanelAlt,
-        title = { Text("Add a daily practice", color = ResilioWhite) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Practice name") }, singleLine = true)
-                OutlinedTextField(description, { description = it }, label = { Text("Description") })
-                OutlinedTextField(duration, { duration = it }, label = { Text("Suggested duration") }, singleLine = true)
-            }
-        },
-        confirmButton = { TextButton(enabled = title.isNotBlank(), onClick = {
-            onAddHabit(title.trim(), description.ifBlank { "A practice you chose for your wellbeing." }, duration.ifBlank { "As needed" })
-            title = ""; description = ""; duration = "10 minutes"; showAdd = false
-        }) { Text("Add", color = ResilioLavender) } },
-        dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel", color = ResilioMuted) } }
-    )
 }
 
 @Composable
@@ -627,11 +606,12 @@ internal fun ProfileScreen(
         Spacer(Modifier.height(20.dp))
         Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                PrivacyRow("Storage", "Check-ins and daily usage totals are stored in the app's local SQLite database.")
-                PrivacyRow("App names", "Resilio stores aggregate screen-time totals only, not individual package names.")
+                PrivacyRow("Storage", "Check-ins, daily usage totals, late-night app usage, reviews and tasks are stored in the app's local SQLite database.")
+                PrivacyRow("App usage", "Resilio reads app names and foreground durations for your late-night review. This information stays on this device.")
                 PrivacyRow("Sleep", "Sleep duration and quality are entered by you; they are not automatically detected.")
                 PrivacyRow("Analysis", "Pattern comparisons and recommendations are calculated locally from saved records.")
-                PrivacyRow("Habits", "Daily habit completions are stored locally by date and are not uploaded.")
+                PrivacyRow("Habits and tasks", "Daily practice completions, to-do items and focus-session details are stored locally.")
+                PrivacyRow("Late-night review", "App names, late-night durations and your activity/productivity answers are stored locally for your review and are not uploaded.")
                 PrivacyRow("Data sharing", "This version does not upload these records to a Resilio server.")
             }
         }
@@ -676,7 +656,7 @@ internal fun ProfileScreen(
             Text("Delete all local data", color = ResilioWhite)
         }
         Text(
-            "Exports are saved to a location you choose. Deletion removes screen-time history, check-ins and habit completions from this device.",
+            "Exports are saved to a location you choose. Deletion removes check-ins, usage history, late-night app reviews, tasks and habit completions from this device.",
             color = ResilioMuted,
             fontSize = 10.sp,
             lineHeight = 15.sp

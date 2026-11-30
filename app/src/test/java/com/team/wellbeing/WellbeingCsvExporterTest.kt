@@ -2,6 +2,7 @@ package com.team.wellbeing
 
 import com.team.wellbeing.data.DailyWellbeingRecord
 import com.team.wellbeing.data.PhoneUsePurpose
+import com.team.wellbeing.data.LateNightAppUsage
 import com.team.wellbeing.data.WellbeingCsvExporter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -40,4 +41,15 @@ class WellbeingCsvExporterTest {
 
         assertTrue(csv.contains("\"day,\"\"one\"\"\",,,,,"))
     }
+    @Test
+    fun exportIncludesLateNightAppUsageAndReviewFlag() {
+        val csv = WellbeingCsvExporter.build(
+            records = emptyList(), completedHabitIdsByDate = emptyMap(),
+            lateNightUsage = listOf(LateNightAppUsage("2026-11-30", "video.app", "Video, App", 1_200_000L,
+                activity = "VIDEO", activityDetail = "Watched a tutorial", intentional = true, productive = false))
+        )
+        assertTrue(csv.contains("late_night_app_usage"))
+        assertTrue(csv.contains("""2026-11-30,"Video, App",video.app,1200000,Videos or entertainment,Watched a tutorial,true,false,true"""))
+    }
+
 }

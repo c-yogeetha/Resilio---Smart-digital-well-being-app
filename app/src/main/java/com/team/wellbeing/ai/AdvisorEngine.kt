@@ -33,6 +33,7 @@ fun advise(
         if (Fact.P_HighUsageNonStudy in facts)
             add("Total phone use is high and not mostly study-related. High usage alone is not treated as harmful.")
         if (Fact.SleepQualityPoor in facts) add("Sleep quality was rated low.")
+        if (Fact.FlaggedLateNightUse in facts) add("Some late-night app use was reviewed as unintentional or non-productive, including use that was intentional but not useful.")
     }
 
     val (rec, rejected) = recommend(Ctx(input, facts, th), trace)

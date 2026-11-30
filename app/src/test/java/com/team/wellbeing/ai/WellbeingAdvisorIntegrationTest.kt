@@ -95,6 +95,24 @@ class WellbeingAdvisorIntegrationTest {
     }
 
     @Test
+    fun intentionalButNonProductiveLateNightUseIsFlaggedByAdvisor() {
+        val result = WellbeingAdvisor.evaluate(
+            DailyWellbeingRecord(
+                dateKey = "2026-11-30", screenTimeMillis = 4L * 60L * 60L * 1000L,
+                stressLevel = 4, sleepMinutes = 450, sleepQuality = 4,
+                usageObservationStatus = UsageObservationStatus.COMPLETE,
+                mainPhonePurpose = PhoneUsePurpose.MIXED
+            ),
+            lateNightMinutesOverride = 95,
+            flaggedLateNightMinutes = 35
+        )
+
+        assertEquals("C7", result.advice.recommendation!!.id)
+        assertTrue(result.advice.recommendation!!.explanation.contains("35"))
+        assertTrue(result.advice.insights.any { it.contains("non-productive") })
+    }
+
+    @Test
     fun unavailableDataRemainsMissingAndDoesNotCreateARecommendationFromGuesses() {
         val result = WellbeingAdvisor.evaluate(null)
 

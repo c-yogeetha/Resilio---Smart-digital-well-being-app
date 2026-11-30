@@ -10,12 +10,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.team.wellbeing.data.DailyCheckIn
 import com.team.wellbeing.data.DailyUsageSnapshot
 import com.team.wellbeing.data.HabitCatalog
+import com.team.wellbeing.data.LateNightAppUsage
 import com.team.wellbeing.data.PhoneUsePurpose
 import com.team.wellbeing.data.ResilioDatabase
 import com.team.wellbeing.data.UsageObservationStatus
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -70,6 +72,27 @@ class ExampleInstrumentedTest {
             val actual = database.getCheckIn(dateKey)
             assertNotNull(actual)
             assertEquals(expected, actual)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun lateNightAppUsageAndProductivityReviewPersistLocally() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ResilioDatabase(context, "resilio-night-review-${System.currentTimeMillis()}.db")
+        val dateKey = "2026-11-30"
+        try {
+            val usage = LateNightAppUsage(dateKey, "video.app", "Video App", 45 * 60_000L)
+            database.replaceLateNightUsage(listOf(usage))
+            assertEquals(1, database.getPendingLateNightReviews().size)
+
+            database.saveLateNightReview(usage.copy(activity = "VIDEO", activityDetail = "Watched a tutorial, then kept scrolling", intentional = true, productive = false))
+            val saved = database.getLateNightUsage(dateKey).single()
+            assertEquals(true, saved.isReviewed)
+            assertEquals("Watched a tutorial, then kept scrolling", saved.activityDetail)
+            assertEquals(true, saved.shouldFlag)
+            assertEquals(0, database.getPendingLateNightReviews().size)
         } finally {
             database.close()
         }
@@ -137,6 +160,27 @@ class ExampleInstrumentedTest {
             assertEquals(10_800_000L, records.first().screenTimeMillis)
         } finally {
             database.close()
+        }
+    }
+
+    @Test
+    fun databaseVersionSevenAddsLateNightUsageReviewStorage() {
+        val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(baseContext.cacheDir, "resilio-v7-migration-${System.currentTimeMillis()}").apply { mkdirs() }
+        val databaseName = "resilio-v7.db"
+        val legacy = SQLiteDatabase.openOrCreateDatabase(File(directory, databaseName), null)
+        try { legacy.version = 7 } finally { legacy.close() }
+
+        val migrated = ResilioDatabase(IsolatedDatabaseContext(baseContext, directory), databaseName)
+        try {
+            val row = LateNightAppUsage("2026-11-30", "reader.app", "Reader", 12 * 60_000L)
+            migrated.replaceLateNightUsage(listOf(row))
+            assertEquals(row, migrated.getLateNightUsage("2026-11-30").single())
+            migrated.markLateNightWindowCollected("2026-11-30", 1234L)
+            assertTrue(migrated.wasLateNightWindowCollected("2026-11-30"))
+        } finally {
+            migrated.close()
+            directory.deleteRecursively()
         }
     }
 

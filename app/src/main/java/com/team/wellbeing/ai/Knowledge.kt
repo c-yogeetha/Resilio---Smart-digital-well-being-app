@@ -9,7 +9,7 @@ enum class Fact {
     PurposeMostlyStudy, PurposeNotMostlyStudy,
     // derived patterns
     P_LateNightShortSleep, P_LateNightShortSleepStress,
-    P_HighUsageStudy, P_HighUsageNonStudy
+    P_HighUsageStudy, P_HighUsageNonStudy, FlaggedLateNightUse
 }
 
 /** Project-defined thresholds (NOT clinical). Show them in the UI as "project-defined". */
@@ -70,6 +70,9 @@ internal fun deriveBaseFacts(
         if (it >= th.stressHigh) add(Fact.StressHigh, "stress $it/10 >= ${th.stressHigh}")
         else add(Fact.StressNotHigh, "stress $it/10 < ${th.stressHigh}")
     }
+    inp.flaggedLateNightMinutes?.let {
+        if (it > 0) add(Fact.FlaggedLateNightUse, "$it late-night minutes were reviewed as unintentional or non-productive")
+    }
     inp.screenTimeHours?.let {
         if (it >= th.highUsageHours) add(Fact.HighUsage, "screen time ${fmt(it)} h >= ${th.highUsageHours} h")
         else add(Fact.UsageNotHigh, "screen time ${fmt(it)} h < ${th.highUsageHours} h")
@@ -91,6 +94,7 @@ internal fun sanitize(inp: AdviceInput, trace: MutableList<String>): AdviceInput
         lateNightMinutes = ok("lateNightMinutes", inp.lateNightMinutes, 0, 960),
         sleepHours = ok("sleepHours", inp.sleepHours, 0.0, 24.0),
         sleepQuality = ok("sleepQuality", inp.sleepQuality, 1, 5),
-        stress = ok("stress", inp.stress, 1, 10)
+        stress = ok("stress", inp.stress, 1, 10),
+        flaggedLateNightMinutes = ok("flaggedLateNightMinutes", inp.flaggedLateNightMinutes, 0, 390)
     )
 }

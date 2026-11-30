@@ -18,15 +18,23 @@ data class WellbeingAdvisorResult(
 object WellbeingAdvisor {
     private const val MILLIS_PER_HOUR = 60.0 * 60.0 * 1000.0
 
-    fun evaluate(record: DailyWellbeingRecord?): WellbeingAdvisorResult {
+    fun evaluate(
+        record: DailyWellbeingRecord?,
+        lateNightMinutesOverride: Int? = null,
+        flaggedLateNightMinutes: Int? = null
+    ): WellbeingAdvisorResult {
         return WellbeingAdvisorResult(
             dateKey = record?.dateKey,
             usageObservationStatus = record?.usageObservationStatus,
-            advice = advise(toAdviceInput(record))
+            advice = advise(toAdviceInput(record, lateNightMinutesOverride, flaggedLateNightMinutes))
         )
     }
 
-    internal fun toAdviceInput(record: DailyWellbeingRecord?): AdviceInput {
+    internal fun toAdviceInput(
+        record: DailyWellbeingRecord?,
+        lateNightMinutesOverride: Int? = null,
+        flaggedLateNightMinutes: Int? = null
+    ): AdviceInput {
         val usageIsVerified = record?.usageObservationStatus in setOf(
             UsageObservationStatus.COMPLETE,
             UsageObservationStatus.PARTIAL
@@ -37,12 +45,13 @@ object WellbeingAdvisor {
 
         return AdviceInput(
             screenTimeHours = screenTimeHours,
-            lateNightMinutes = record?.lateNightPhoneMinutes,
+            lateNightMinutes = lateNightMinutesOverride ?: record?.lateNightPhoneMinutes,
             sleepHours = record?.sleepMinutes?.div(60.0),
             sleepQuality = record?.sleepQuality,
             stress = record?.stressLevel,
             mainPurpose = record?.mainPhonePurpose.toAdvisorPurpose(),
-            usageSource = if (screenTimeHours != null) "LIVE" else "NONE"
+            usageSource = if (screenTimeHours != null) "LIVE" else "NONE",
+            flaggedLateNightMinutes = flaggedLateNightMinutes
         )
     }
 
