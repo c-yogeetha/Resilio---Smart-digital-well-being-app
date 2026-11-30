@@ -1,0 +1,2742 @@
+{
+  "all_invalid_numeric_inputs_rejected_by_both": true,
+  "all_valid_inputs_within_tolerance": true,
+  "invalid_comparisons": [
+    {
+      "both_rejected": true,
+      "case_id": "screen_below_min",
+      "exception_type": "DatasetValidationError",
+      "feature": "screen_time_hrs",
+      "kotlin_exception_type": "IllegalArgumentException",
+      "kotlin_message": "screen_time_hrs must be within inclusive range [1.0, 10.0].",
+      "kotlin_rejected": true,
+      "message": "Feature 'screen_time_hrs' has 1 values outside [1.0, 10.0].",
+      "rejected": true,
+      "value": "0.999"
+    },
+    {
+      "both_rejected": true,
+      "case_id": "screen_above_max",
+      "exception_type": "DatasetValidationError",
+      "feature": "screen_time_hrs",
+      "kotlin_exception_type": "IllegalArgumentException",
+      "kotlin_message": "screen_time_hrs must be within inclusive range [1.0, 10.0].",
+      "kotlin_rejected": true,
+      "message": "Feature 'screen_time_hrs' has 1 values outside [1.0, 10.0].",
+      "rejected": true,
+      "value": "10.001"
+    },
+    {
+      "both_rejected": true,
+      "case_id": "sleep_below_min",
+      "exception_type": "DatasetValidationError",
+      "feature": "sleep_hrs",
+      "kotlin_exception_type": "IllegalArgumentException",
+      "kotlin_message": "sleep_hrs must be within inclusive range [4.0, 9.0].",
+      "kotlin_rejected": true,
+      "message": "Feature 'sleep_hrs' has 1 values outside [4.0, 9.0].",
+      "rejected": true,
+      "value": "3.999"
+    },
+    {
+      "both_rejected": true,
+      "case_id": "sleep_above_max",
+      "exception_type": "DatasetValidationError",
+      "feature": "sleep_hrs",
+      "kotlin_exception_type": "IllegalArgumentException",
+      "kotlin_message": "sleep_hrs must be within inclusive range [4.0, 9.0].",
+      "kotlin_rejected": true,
+      "message": "Feature 'sleep_hrs' has 1 values outside [4.0, 9.0].",
+      "rejected": true,
+      "value": "9.001"
+    },
+    {
+      "both_rejected": true,
+      "case_id": "screen_time_hrs_nan",
+      "exception_type": "DatasetValidationError",
+      "feature": "screen_time_hrs",
+      "kotlin_exception_type": "IllegalArgumentException",
+      "kotlin_message": "screen_time_hrs must be a finite Double.",
+      "kotlin_rejected": true,
+      "message": "Missing feature values are rejected by the Plan A policy: {'screen_time_hrs': 1}.",
+      "rejected": true,
+      "value": "nan"
+    },
+    {
+      "both_rejected": true,
+      "case_id": "screen_time_hrs_positive_infinity",
+      "exception_type": "DatasetValidationError",
+      "feature": "screen_time_hrs",
+      "kotlin_exception_type": "IllegalArgumentException",
+      "kotlin_message": "screen_time_hrs must be a finite Double.",
+      "kotlin_rejected": true,
+      "message": "Feature 'screen_time_hrs' contains non-finite numeric values.",
+      "rejected": true,
+      "value": "positive_infinity"
+    },
+    {
+      "both_rejected": true,
+      "case_id": "screen_time_hrs_negative_infinity",
+      "exception_type": "DatasetValidationError",
+      "feature": "screen_time_hrs",
+      "kotlin_exception_type": "IllegalArgumentException",
+      "kotlin_message": "screen_time_hrs must be a finite Double.",
+      "kotlin_rejected": true,
+      "message": "Feature 'screen_time_hrs' contains non-finite numeric values.",
+      "rejected": true,
+      "value": "negative_infinity"
+    },
+    {
+      "both_rejected": true,
+      "case_id": "sleep_hrs_nan",
+      "exception_type": "DatasetValidationError",
+      "feature": "sleep_hrs",
+      "kotlin_exception_type": "IllegalArgumentException",
+      "kotlin_message": "sleep_hrs must be a finite Double.",
+      "kotlin_rejected": true,
+      "message": "Missing feature values are rejected by the Plan A policy: {'sleep_hrs': 1}.",
+      "rejected": true,
+      "value": "nan"
+    },
+    {
+      "both_rejected": true,
+      "case_id": "sleep_hrs_positive_infinity",
+      "exception_type": "DatasetValidationError",
+      "feature": "sleep_hrs",
+      "kotlin_exception_type": "IllegalArgumentException",
+      "kotlin_message": "sleep_hrs must be a finite Double.",
+      "kotlin_rejected": true,
+      "message": "Feature 'sleep_hrs' contains non-finite numeric values.",
+      "rejected": true,
+      "value": "positive_infinity"
+    },
+    {
+      "both_rejected": true,
+      "case_id": "sleep_hrs_negative_infinity",
+      "exception_type": "DatasetValidationError",
+      "feature": "sleep_hrs",
+      "kotlin_exception_type": "IllegalArgumentException",
+      "kotlin_message": "sleep_hrs must be a finite Double.",
+      "kotlin_rejected": true,
+      "message": "Feature 'sleep_hrs' contains non-finite numeric values.",
+      "rejected": true,
+      "value": "negative_infinity"
+    }
+  ],
+  "invalid_input_count": 10,
+  "maximum_absolute_difference": 1.7763568394002505e-15,
+  "mean_absolute_difference": 2.8471224603627706e-16,
+  "method": {
+    "dataset_training_holdout_used": false,
+    "input_construction": "Manual cases, 5x5 deterministic grid, and seeded uniform random pairs; Python DataFrame columns were reversed and Kotlin named-argument order alternated.",
+    "kotlin_interface": "PlanAStressLevelRegressor.predict via JUnit harness",
+    "python_interface": "LoadedPipeline.predict (trusted artifact + validated config)",
+    "random_seed": 42043,
+    "seeded_random_case_count": 256,
+    "tolerance_absolute": 1e-08
+  },
+  "missing_input_behavior": [
+    {
+      "kotlin_behavior": "No runtime incomplete-input value: both fields are required non-null Double constructor parameters.",
+      "missing_feature": "screen_time_hrs",
+      "python_exception_type": "ValueError",
+      "python_rejected": true
+    },
+    {
+      "kotlin_behavior": "No runtime incomplete-input value: both fields are required non-null Double constructor parameters.",
+      "missing_feature": "sleep_hrs",
+      "python_exception_type": "ValueError",
+      "python_rejected": true
+    }
+  ],
+  "notes": [
+    "Kotlin cannot represent a missing feature in its typed non-null input API; missing fields are rejected by construction/compile-time contract rather than a runtime model exception.",
+    "Python and Kotlin use different exception types/messages; invalid numeric values are rejected by both."
+  ],
+  "valid_comparisons": [
+    {
+      "absolute_difference": 0.0,
+      "case_id": "reference_typical",
+      "kotlin_prediction": 6.505671825286081,
+      "python_prediction": 6.505671825286081,
+      "screen_time_hrs": 5.0,
+      "sleep_hrs": 7.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "reference_fractional",
+      "kotlin_prediction": 8.606579166636765,
+      "python_prediction": 8.606579166636767,
+      "screen_time_hrs": 7.25,
+      "sleep_hrs": 6.5,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "reference_minimum_corner",
+      "kotlin_prediction": 2.812757863330023,
+      "python_prediction": 2.812757863330024,
+      "screen_time_hrs": 1.0,
+      "sleep_hrs": 4.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "reference_maximum_corner",
+      "kotlin_prediction": 11.140728867931474,
+      "python_prediction": 11.140728867931475,
+      "screen_time_hrs": 10.0,
+      "sleep_hrs": 9.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "reference_screen_min_sleep_max",
+      "kotlin_prediction": 2.758716177043388,
+      "python_prediction": 2.7587161770433886,
+      "screen_time_hrs": 1.0,
+      "sleep_hrs": 9.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "reference_screen_max_sleep_min",
+      "kotlin_prediction": 11.19477055421811,
+      "python_prediction": 11.19477055421811,
+      "screen_time_hrs": 10.0,
+      "sleep_hrs": 4.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "grid_0_0",
+      "kotlin_prediction": 2.812757863330023,
+      "python_prediction": 2.812757863330024,
+      "screen_time_hrs": 1.0,
+      "sleep_hrs": 4.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_0_1",
+      "kotlin_prediction": 2.7992474417583644,
+      "python_prediction": 2.7992474417583644,
+      "screen_time_hrs": 1.0,
+      "sleep_hrs": 5.25,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_0_2",
+      "kotlin_prediction": 2.7857370201867058,
+      "python_prediction": 2.7857370201867058,
+      "screen_time_hrs": 1.0,
+      "sleep_hrs": 6.5,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "grid_0_3",
+      "kotlin_prediction": 2.7722265986150467,
+      "python_prediction": 2.772226598615047,
+      "screen_time_hrs": 1.0,
+      "sleep_hrs": 7.75,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "grid_0_4",
+      "kotlin_prediction": 2.758716177043388,
+      "python_prediction": 2.7587161770433886,
+      "screen_time_hrs": 1.0,
+      "sleep_hrs": 9.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "grid_1_0",
+      "kotlin_prediction": 4.908261036052045,
+      "python_prediction": 4.9082610360520444,
+      "screen_time_hrs": 3.25,
+      "sleep_hrs": 4.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_1_1",
+      "kotlin_prediction": 4.894750614480387,
+      "python_prediction": 4.894750614480387,
+      "screen_time_hrs": 3.25,
+      "sleep_hrs": 5.25,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "grid_1_2",
+      "kotlin_prediction": 4.881240192908728,
+      "python_prediction": 4.881240192908727,
+      "screen_time_hrs": 3.25,
+      "sleep_hrs": 6.5,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "grid_1_3",
+      "kotlin_prediction": 4.8677297713370695,
+      "python_prediction": 4.867729771337069,
+      "screen_time_hrs": 3.25,
+      "sleep_hrs": 7.75,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_1_4",
+      "kotlin_prediction": 4.85421934976541,
+      "python_prediction": 4.85421934976541,
+      "screen_time_hrs": 3.25,
+      "sleep_hrs": 9.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_2_0",
+      "kotlin_prediction": 7.003764208774067,
+      "python_prediction": 7.003764208774067,
+      "screen_time_hrs": 5.5,
+      "sleep_hrs": 4.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_2_1",
+      "kotlin_prediction": 6.990253787202408,
+      "python_prediction": 6.990253787202408,
+      "screen_time_hrs": 5.5,
+      "sleep_hrs": 5.25,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "grid_2_2",
+      "kotlin_prediction": 6.97674336563075,
+      "python_prediction": 6.976743365630749,
+      "screen_time_hrs": 5.5,
+      "sleep_hrs": 6.5,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "grid_2_3",
+      "kotlin_prediction": 6.963232944059091,
+      "python_prediction": 6.96323294405909,
+      "screen_time_hrs": 5.5,
+      "sleep_hrs": 7.75,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_2_4",
+      "kotlin_prediction": 6.9497225224874315,
+      "python_prediction": 6.9497225224874315,
+      "screen_time_hrs": 5.5,
+      "sleep_hrs": 9.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "grid_3_0",
+      "kotlin_prediction": 9.09926738149609,
+      "python_prediction": 9.099267381496087,
+      "screen_time_hrs": 7.75,
+      "sleep_hrs": 4.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_3_1",
+      "kotlin_prediction": 9.08575695992443,
+      "python_prediction": 9.08575695992443,
+      "screen_time_hrs": 7.75,
+      "sleep_hrs": 5.25,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "grid_3_2",
+      "kotlin_prediction": 9.07224653835277,
+      "python_prediction": 9.072246538352772,
+      "screen_time_hrs": 7.75,
+      "sleep_hrs": 6.5,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_3_3",
+      "kotlin_prediction": 9.058736116781112,
+      "python_prediction": 9.058736116781112,
+      "screen_time_hrs": 7.75,
+      "sleep_hrs": 7.75,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_3_4",
+      "kotlin_prediction": 9.045225695209453,
+      "python_prediction": 9.045225695209453,
+      "screen_time_hrs": 7.75,
+      "sleep_hrs": 9.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_4_0",
+      "kotlin_prediction": 11.19477055421811,
+      "python_prediction": 11.19477055421811,
+      "screen_time_hrs": 10.0,
+      "sleep_hrs": 4.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "grid_4_1",
+      "kotlin_prediction": 11.18126013264645,
+      "python_prediction": 11.18126013264645,
+      "screen_time_hrs": 10.0,
+      "sleep_hrs": 5.25,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "grid_4_2",
+      "kotlin_prediction": 11.16774971107479,
+      "python_prediction": 11.167749711074793,
+      "screen_time_hrs": 10.0,
+      "sleep_hrs": 6.5,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "grid_4_3",
+      "kotlin_prediction": 11.154239289503133,
+      "python_prediction": 11.154239289503135,
+      "screen_time_hrs": 10.0,
+      "sleep_hrs": 7.75,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "grid_4_4",
+      "kotlin_prediction": 11.140728867931474,
+      "python_prediction": 11.140728867931475,
+      "screen_time_hrs": 10.0,
+      "sleep_hrs": 9.0,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_000",
+      "kotlin_prediction": 11.152053219873993,
+      "python_prediction": 11.152053219873993,
+      "screen_time_hrs": 9.983168893331008,
+      "sleep_hrs": 6.501951899635912,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_001",
+      "kotlin_prediction": 6.879675012512633,
+      "python_prediction": 6.879675012512633,
+      "screen_time_hrs": 5.399643637220364,
+      "sleep_hrs": 6.833352452943768,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_002",
+      "kotlin_prediction": 6.565407684470329,
+      "python_prediction": 6.565407684470329,
+      "screen_time_hrs": 5.063186232653284,
+      "sleep_hrs": 6.917811094665478,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_003",
+      "kotlin_prediction": 3.0054323202842568,
+      "python_prediction": 3.0054323202842568,
+      "screen_time_hrs": 1.231597715762804,
+      "sleep_hrs": 6.129887482882825,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_004",
+      "kotlin_prediction": 10.536189705679202,
+      "python_prediction": 10.536189705679202,
+      "screen_time_hrs": 9.334218468161016,
+      "sleep_hrs": 7.56348765632448,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_005",
+      "kotlin_prediction": 10.690306580718376,
+      "python_prediction": 10.690306580718374,
+      "screen_time_hrs": 9.482179381309129,
+      "sleep_hrs": 6.053936689699292,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_006",
+      "kotlin_prediction": 10.330614014985906,
+      "python_prediction": 10.330614014985906,
+      "screen_time_hrs": 9.10102403262895,
+      "sleep_hrs": 6.489650967442045,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_007",
+      "kotlin_prediction": 3.8409031467279546,
+      "python_prediction": 3.8409031467279546,
+      "screen_time_hrs": 2.121068438738641,
+      "sleep_hrs": 5.47522259759573,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_008",
+      "kotlin_prediction": 6.894656415659982,
+      "python_prediction": 6.894656415659981,
+      "screen_time_hrs": 5.410187268950937,
+      "sleep_hrs": 6.355781067834162,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_009",
+      "kotlin_prediction": 6.289826076466663,
+      "python_prediction": 6.289826076466662,
+      "screen_time_hrs": 4.742412598493657,
+      "sleep_hrs": 4.774463629222638,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_010",
+      "kotlin_prediction": 4.969260442057208,
+      "python_prediction": 4.969260442057208,
+      "screen_time_hrs": 3.3574714385900846,
+      "sleep_hrs": 7.616881833873341,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_011",
+      "kotlin_prediction": 8.319000552460063,
+      "python_prediction": 8.319000552460063,
+      "screen_time_hrs": 6.928122576291542,
+      "sleep_hrs": 5.371518036587849,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_012",
+      "kotlin_prediction": 6.49520278598425,
+      "python_prediction": 6.49520278598425,
+      "screen_time_hrs": 4.964481549514181,
+      "sleep_hrs": 4.908047544209067,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_013",
+      "kotlin_prediction": 5.193442889918966,
+      "python_prediction": 5.193442889918966,
+      "screen_time_hrs": 3.5840521044510516,
+      "sleep_hrs": 6.399303103476165,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_014",
+      "kotlin_prediction": 6.0862637746919654,
+      "python_prediction": 6.0862637746919654,
+      "screen_time_hrs": 4.533404971076101,
+      "sleep_hrs": 5.598479063455795,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_015",
+      "kotlin_prediction": 4.615025220814861,
+      "python_prediction": 4.61502522081486,
+      "screen_time_hrs": 2.9597367213228782,
+      "sleep_hrs": 6.11906221256812,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_016",
+      "kotlin_prediction": 7.075144812290378,
+      "python_prediction": 7.075144812290378,
+      "screen_time_hrs": 5.5988364248173195,
+      "sleep_hrs": 5.91233788700039,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_017",
+      "kotlin_prediction": 8.475252102480306,
+      "python_prediction": 8.475252102480308,
+      "screen_time_hrs": 7.110177198266788,
+      "sleep_hrs": 6.602257262333658,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_018",
+      "kotlin_prediction": 10.834134871564919,
+      "python_prediction": 10.834134871564919,
+      "screen_time_hrs": 9.66532997927707,
+      "sleep_hrs": 8.528528635210348,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_019",
+      "kotlin_prediction": 10.566222688376309,
+      "python_prediction": 10.566222688376309,
+      "screen_time_hrs": 9.350134818856569,
+      "sleep_hrs": 6.156283944636118,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_020",
+      "kotlin_prediction": 9.162015442492072,
+      "python_prediction": 9.162015442492072,
+      "screen_time_hrs": 7.85007130273795,
+      "sleep_hrs": 6.817437996184756,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_021",
+      "kotlin_prediction": 7.527304149159305,
+      "python_prediction": 7.527304149159305,
+      "screen_time_hrs": 6.070926333235655,
+      "sleep_hrs": 4.757155286935599,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_022",
+      "kotlin_prediction": 7.489524869388375,
+      "python_prediction": 7.489524869388375,
+      "screen_time_hrs": 6.074276046951453,
+      "sleep_hrs": 8.541177154617223,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_023",
+      "kotlin_prediction": 9.779175157153892,
+      "python_prediction": 9.779175157153892,
+      "screen_time_hrs": 8.4808517402052,
+      "sleep_hrs": 4.0703014973490435,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_024",
+      "kotlin_prediction": 9.436347468728076,
+      "python_prediction": 9.436347468728076,
+      "screen_time_hrs": 8.148593105567866,
+      "sleep_hrs": 7.1589984345354765,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_025",
+      "kotlin_prediction": 4.947852709825433,
+      "python_prediction": 4.947852709825433,
+      "screen_time_hrs": 3.3326658570161163,
+      "sleep_hrs": 7.460098447238224,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_026",
+      "kotlin_prediction": 11.031078599418896,
+      "python_prediction": 11.031078599418898,
+      "screen_time_hrs": 9.863070191908387,
+      "sleep_hrs": 7.345978780177341,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_027",
+      "kotlin_prediction": 3.9436426102553392,
+      "python_prediction": 3.9436426102553392,
+      "screen_time_hrs": 2.2469827958385173,
+      "sleep_hrs": 6.819458217814341,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_028",
+      "kotlin_prediction": 3.942490571478099,
+      "python_prediction": 3.942490571478099,
+      "screen_time_hrs": 2.227621688360793,
+      "sleep_hrs": 5.257734810576772,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_029",
+      "kotlin_prediction": 9.815694007128517,
+      "python_prediction": 9.815694007128517,
+      "screen_time_hrs": 8.553291373711597,
+      "sleep_hrs": 6.9335261335331175,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_030",
+      "kotlin_prediction": 8.677673467573,
+      "python_prediction": 8.677673467573,
+      "screen_time_hrs": 7.316588835613187,
+      "sleep_hrs": 5.660110885803812,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_031",
+      "kotlin_prediction": 4.5951427749624285,
+      "python_prediction": 4.595142774962428,
+      "screen_time_hrs": 2.962630871612579,
+      "sleep_hrs": 8.207993010377791,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_032",
+      "kotlin_prediction": 5.9148818628281035,
+      "python_prediction": 5.9148818628281035,
+      "screen_time_hrs": 4.379131067593454,
+      "sleep_hrs": 8.16143253965459,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_033",
+      "kotlin_prediction": 3.980693388294742,
+      "python_prediction": 3.980693388294742,
+      "screen_time_hrs": 2.2627449016902546,
+      "sleep_hrs": 4.749668878583478,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_034",
+      "kotlin_prediction": 5.202947190687494,
+      "python_prediction": 5.202947190687494,
+      "screen_time_hrs": 3.6162249175008907,
+      "sleep_hrs": 8.292226809651286,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_035",
+      "kotlin_prediction": 6.458629215227193,
+      "python_prediction": 6.458629215227193,
+      "screen_time_hrs": 4.970006940357658,
+      "sleep_hrs": 8.767989941208835,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_036",
+      "kotlin_prediction": 5.944703525144182,
+      "python_prediction": 5.944703525144181,
+      "screen_time_hrs": 4.408470210146415,
+      "sleep_hrs": 7.930397973046563,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_037",
+      "kotlin_prediction": 4.525362793776668,
+      "python_prediction": 4.525362793776668,
+      "screen_time_hrs": 2.8565680183213984,
+      "sleep_hrs": 5.524875489022772,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_038",
+      "kotlin_prediction": 5.298049440074928,
+      "python_prediction": 5.298049440074929,
+      "screen_time_hrs": 3.716659748823648,
+      "sleep_hrs": 8.147542064108446,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_039",
+      "kotlin_prediction": 3.210179990771949,
+      "python_prediction": 3.210179990771949,
+      "screen_time_hrs": 1.4449730615407175,
+      "sleep_hrs": 5.572558688500567,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_040",
+      "kotlin_prediction": 6.157237746744127,
+      "python_prediction": 6.157237746744127,
+      "screen_time_hrs": 4.604288361653309,
+      "sleep_hrs": 5.139776900735342,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_041",
+      "kotlin_prediction": 7.993040588831805,
+      "python_prediction": 7.993040588831805,
+      "screen_time_hrs": 6.611265294056647,
+      "sleep_hrs": 8.22669985028788,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_042",
+      "kotlin_prediction": 6.596408054185855,
+      "python_prediction": 6.596408054185855,
+      "screen_time_hrs": 5.082696963178479,
+      "sleep_hrs": 5.7308247708462225,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_043",
+      "kotlin_prediction": 3.9129406264413467,
+      "python_prediction": 3.9129406264413467,
+      "screen_time_hrs": 2.222247917671169,
+      "sleep_hrs": 7.528682238094327,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_044",
+      "kotlin_prediction": 5.269571421480349,
+      "python_prediction": 5.269571421480349,
+      "screen_time_hrs": 3.655739329813525,
+      "sleep_hrs": 5.53296004828295,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_045",
+      "kotlin_prediction": 4.238404620252131,
+      "python_prediction": 4.23840462025213,
+      "screen_time_hrs": 2.5377952776365102,
+      "sleep_hrs": 4.60651451470991,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_046",
+      "kotlin_prediction": 4.7182314961199685,
+      "python_prediction": 4.718231496119969,
+      "screen_time_hrs": 3.052319001005053,
+      "sleep_hrs": 4.547943435769359,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_047",
+      "kotlin_prediction": 8.38700026653441,
+      "python_prediction": 8.387000266534411,
+      "screen_time_hrs": 7.031377071600731,
+      "sleep_hrs": 7.977356858238537,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_048",
+      "kotlin_prediction": 2.831676143857371,
+      "python_prediction": 2.831676143857371,
+      "screen_time_hrs": 1.0283790613924912,
+      "sleep_hrs": 4.695030618921209,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_049",
+      "kotlin_prediction": 9.009541872896573,
+      "python_prediction": 9.009541872896573,
+      "screen_time_hrs": 7.670206034386872,
+      "sleep_hrs": 5.425808220163046,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_050",
+      "kotlin_prediction": 9.512454769453294,
+      "python_prediction": 9.512454769453294,
+      "screen_time_hrs": 8.237212012840075,
+      "sleep_hrs": 7.753591884884649,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_051",
+      "kotlin_prediction": 6.3067362676079215,
+      "python_prediction": 6.306736267607921,
+      "screen_time_hrs": 4.77372295552564,
+      "sleep_hrs": 5.9078694344109834,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_052",
+      "kotlin_prediction": 7.4722890169865295,
+      "python_prediction": 7.4722890169865295,
+      "screen_time_hrs": 6.02896611245643,
+      "sleep_hrs": 6.231583808140633,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_053",
+      "kotlin_prediction": 4.395343223473381,
+      "python_prediction": 4.395343223473381,
+      "screen_time_hrs": 2.7242118623795224,
+      "sleep_hrs": 6.149549165164469,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_054",
+      "kotlin_prediction": 10.345999256331263,
+      "python_prediction": 10.345999256331263,
+      "screen_time_hrs": 9.134076289118527,
+      "sleep_hrs": 7.914243215595137,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_055",
+      "kotlin_prediction": 7.460344687134106,
+      "python_prediction": 7.460344687134106,
+      "screen_time_hrs": 6.021127115328928,
+      "sleep_hrs": 6.661215060696978,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_056",
+      "kotlin_prediction": 3.8841274958414123,
+      "python_prediction": 3.8841274958414123,
+      "screen_time_hrs": 2.153054820714012,
+      "sleep_hrs": 4.2322635796394446,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_057",
+      "kotlin_prediction": 9.205244353394654,
+      "python_prediction": 9.205244353394654,
+      "screen_time_hrs": 7.87598824325763,
+      "sleep_hrs": 5.051064196162661,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_058",
+      "kotlin_prediction": 8.046445986732905,
+      "python_prediction": 8.046445986732905,
+      "screen_time_hrs": 6.667531443930032,
+      "sleep_hrs": 8.133921690151901,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_059",
+      "kotlin_prediction": 5.231597110131223,
+      "python_prediction": 5.231597110131223,
+      "screen_time_hrs": 3.6061373940633485,
+      "sleep_hrs": 4.772279236725058,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_060",
+      "kotlin_prediction": 5.474837723715918,
+      "python_prediction": 5.474837723715918,
+      "screen_time_hrs": 3.8777866283295563,
+      "sleep_hrs": 5.674893217197551,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_061",
+      "kotlin_prediction": 4.253605575322689,
+      "python_prediction": 4.253605575322689,
+      "screen_time_hrs": 2.56798761892934,
+      "sleep_hrs": 5.801723458828756,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_062",
+      "kotlin_prediction": 6.510061305734169,
+      "python_prediction": 6.510061305734169,
+      "screen_time_hrs": 5.016149084665805,
+      "sleep_hrs": 7.985417360897086,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_063",
+      "kotlin_prediction": 4.840908034506453,
+      "python_prediction": 4.840908034506453,
+      "screen_time_hrs": 3.230302532170958,
+      "sleep_hrs": 8.534283510217875,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_064",
+      "kotlin_prediction": 5.91095765787648,
+      "python_prediction": 5.91095765787648,
+      "screen_time_hrs": 4.327673916010326,
+      "sleep_hrs": 4.090535502650794,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_065",
+      "kotlin_prediction": 4.251670985458664,
+      "python_prediction": 4.251670985458664,
+      "screen_time_hrs": 2.5879575303805815,
+      "sleep_hrs": 7.701484886786343,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_066",
+      "kotlin_prediction": 6.898267017582081,
+      "python_prediction": 6.898267017582081,
+      "screen_time_hrs": 5.433953854210449,
+      "sleep_hrs": 8.069647338084533,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_067",
+      "kotlin_prediction": 3.811356115947894,
+      "python_prediction": 3.811356115947894,
+      "screen_time_hrs": 2.111616020287242,
+      "sleep_hrs": 7.394450742771612,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_068",
+      "kotlin_prediction": 8.56728915758976,
+      "python_prediction": 8.56728915758976,
+      "screen_time_hrs": 7.231455604064401,
+      "sleep_hrs": 8.537220739137785,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_069",
+      "kotlin_prediction": 5.83172289675248,
+      "python_prediction": 5.83172289675248,
+      "screen_time_hrs": 4.294497863525713,
+      "sleep_hrs": 8.562708200850729,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_070",
+      "kotlin_prediction": 9.611923129754118,
+      "python_prediction": 9.611923129754118,
+      "screen_time_hrs": 8.33856025302383,
+      "sleep_hrs": 7.283656231409643,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_071",
+      "kotlin_prediction": 3.7315503307509195,
+      "python_prediction": 3.73155033075092,
+      "screen_time_hrs": 2.015356626839927,
+      "sleep_hrs": 6.48367861678811,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_072",
+      "kotlin_prediction": 6.1104604313991215,
+      "python_prediction": 6.1104604313991215,
+      "screen_time_hrs": 4.575444413011034,
+      "sleep_hrs": 6.982238267601715,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_073",
+      "kotlin_prediction": 10.669342310836008,
+      "python_prediction": 10.669342310836008,
+      "screen_time_hrs": 9.450756119453889,
+      "sleep_hrs": 5.285890186547006,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_074",
+      "kotlin_prediction": 5.552756392133937,
+      "python_prediction": 5.552756392133937,
+      "screen_time_hrs": 3.9926492936329474,
+      "sleep_hrs": 8.363273660038868,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_075",
+      "kotlin_prediction": 8.772198023340101,
+      "python_prediction": 8.772198023340101,
+      "screen_time_hrs": 7.44834534305538,
+      "sleep_hrs": 8.267806835332532,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_076",
+      "kotlin_prediction": 10.024093599748925,
+      "python_prediction": 10.024093599748927,
+      "screen_time_hrs": 8.75939225915522,
+      "sleep_hrs": 5.411490230784885,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_077",
+      "kotlin_prediction": 7.8927495969993515,
+      "python_prediction": 7.8927495969993515,
+      "screen_time_hrs": 6.500496805970942,
+      "sleep_hrs": 7.961020723995706,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_078",
+      "kotlin_prediction": 9.32736448913814,
+      "python_prediction": 9.32736448913814,
+      "screen_time_hrs": 8.028232613573646,
+      "sleep_hrs": 6.870986664848993,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_079",
+      "kotlin_prediction": 6.43553774930342,
+      "python_prediction": 6.43553774930342,
+      "screen_time_hrs": 4.9375639576492105,
+      "sleep_hrs": 8.108886613512437,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_080",
+      "kotlin_prediction": 9.265552074898864,
+      "python_prediction": 9.265552074898864,
+      "screen_time_hrs": 7.976078391874632,
+      "sleep_hrs": 8.095909170422617,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_081",
+      "kotlin_prediction": 9.802001299413163,
+      "python_prediction": 9.802001299413163,
+      "screen_time_hrs": 8.509228646410708,
+      "sleep_hrs": 4.403586471278755,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_082",
+      "kotlin_prediction": 8.100157068630788,
+      "python_prediction": 8.10015706863079,
+      "screen_time_hrs": 6.683097740416931,
+      "sleep_hrs": 4.505829022476619,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_083",
+      "kotlin_prediction": 6.940198932088268,
+      "python_prediction": 6.940198932088268,
+      "screen_time_hrs": 5.469122111270032,
+      "sleep_hrs": 7.220442264063767,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_084",
+      "kotlin_prediction": 8.920952688205531,
+      "python_prediction": 8.920952688205531,
+      "screen_time_hrs": 7.605998719957493,
+      "sleep_hrs": 8.089555778648965,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_085",
+      "kotlin_prediction": 3.989010281292175,
+      "python_prediction": 3.9890102812921744,
+      "screen_time_hrs": 2.2750456985125687,
+      "sleep_hrs": 5.040117481393216,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_086",
+      "kotlin_prediction": 7.031183641442496,
+      "python_prediction": 7.031183641442496,
+      "screen_time_hrs": 5.584307277390656,
+      "sleep_hrs": 8.727726631125277,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_087",
+      "kotlin_prediction": 7.761731206642067,
+      "python_prediction": 7.761731206642067,
+      "screen_time_hrs": 6.323472945491269,
+      "sleep_hrs": 4.829171622881799,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_088",
+      "kotlin_prediction": 9.701836238116323,
+      "python_prediction": 9.701836238116323,
+      "screen_time_hrs": 8.428640681197312,
+      "sleep_hrs": 6.726856812800525,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_089",
+      "kotlin_prediction": 11.004590715799914,
+      "python_prediction": 11.004590715799914,
+      "screen_time_hrs": 9.84006469105703,
+      "sleep_hrs": 7.814326618104905,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_090",
+      "kotlin_prediction": 7.646709860252496,
+      "python_prediction": 7.646709860252496,
+      "screen_time_hrs": 6.20558153238564,
+      "sleep_hrs": 5.312592642008557,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_091",
+      "kotlin_prediction": 10.390621633492065,
+      "python_prediction": 10.390621633492065,
+      "screen_time_hrs": 9.190596728357797,
+      "sleep_hrs": 8.655992055023034,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_092",
+      "kotlin_prediction": 7.3964111949882785,
+      "python_prediction": 7.3964111949882785,
+      "screen_time_hrs": 5.934128675838222,
+      "sleep_hrs": 5.079919365593861,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_093",
+      "kotlin_prediction": 5.257649098833022,
+      "python_prediction": 5.257649098833021,
+      "screen_time_hrs": 3.6329719834284115,
+      "sleep_hrs": 4.674206492032946,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_094",
+      "kotlin_prediction": 9.7688123514326,
+      "python_prediction": 9.768812351432599,
+      "screen_time_hrs": 8.517979477430643,
+      "sleep_hrs": 8.228309919402697,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_095",
+      "kotlin_prediction": 6.867205009096105,
+      "python_prediction": 6.867205009096106,
+      "screen_time_hrs": 5.390035548206639,
+      "sleep_hrs": 7.159180211294958,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_096",
+      "kotlin_prediction": 5.638866246994123,
+      "python_prediction": 5.638866246994123,
+      "screen_time_hrs": 4.068095816029247,
+      "sleep_hrs": 6.897378684319994,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_097",
+      "kotlin_prediction": 5.524968025667581,
+      "python_prediction": 5.524968025667581,
+      "screen_time_hrs": 3.914650005316955,
+      "sleep_hrs": 4.213229149270997,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_098",
+      "kotlin_prediction": 7.577498003167554,
+      "python_prediction": 7.577498003167554,
+      "screen_time_hrs": 6.126678235384071,
+      "sleep_hrs": 4.917201132453725,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_099",
+      "kotlin_prediction": 4.939446886380003,
+      "python_prediction": 4.939446886380003,
+      "screen_time_hrs": 3.300279212135784,
+      "sleep_hrs": 5.447116835282184,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_100",
+      "kotlin_prediction": 4.88070921591722,
+      "python_prediction": 4.88070921591722,
+      "screen_time_hrs": 3.2383528964914334,
+      "sleep_hrs": 5.5455169078503515,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_101",
+      "kotlin_prediction": 6.063731346304961,
+      "python_prediction": 6.063731346304961,
+      "screen_time_hrs": 4.525255075683592,
+      "sleep_hrs": 6.980944034420179,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_102",
+      "kotlin_prediction": 7.514334660838138,
+      "python_prediction": 7.514334660838138,
+      "screen_time_hrs": 6.100978539871114,
+      "sleep_hrs": 8.546651441841613,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_103",
+      "kotlin_prediction": 8.10903897654835,
+      "python_prediction": 8.10903897654835,
+      "screen_time_hrs": 6.712123556080824,
+      "sleep_hrs": 6.18516620770092,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_104",
+      "kotlin_prediction": 4.845322475320573,
+      "python_prediction": 4.845322475320572,
+      "screen_time_hrs": 3.189358820743595,
+      "sleep_hrs": 4.597809214633262,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_105",
+      "kotlin_prediction": 5.126009438045659,
+      "python_prediction": 5.12600943804566,
+      "screen_time_hrs": 3.525015461009065,
+      "sleep_hrs": 7.551244831768969,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_106",
+      "kotlin_prediction": 9.497049443233406,
+      "python_prediction": 9.497049443233406,
+      "screen_time_hrs": 8.17947196982719,
+      "sleep_hrs": 4.203556295528932,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_107",
+      "kotlin_prediction": 5.260338236767868,
+      "python_prediction": 5.260338236767869,
+      "screen_time_hrs": 3.6554663417789124,
+      "sleep_hrs": 6.363702211256946,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_108",
+      "kotlin_prediction": 11.042010725004612,
+      "python_prediction": 11.042010725004612,
+      "screen_time_hrs": 9.854734169062086,
+      "sleep_hrs": 5.616225827488362,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_109",
+      "kotlin_prediction": 10.575489669205778,
+      "python_prediction": 10.575489669205778,
+      "screen_time_hrs": 9.380503504964832,
+      "sleep_hrs": 7.915706435144186,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_110",
+      "kotlin_prediction": 9.051420163974667,
+      "python_prediction": 9.051420163974667,
+      "screen_time_hrs": 7.724501874662346,
+      "sleep_hrs": 6.229753469780267,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_111",
+      "kotlin_prediction": 5.6414913376903115,
+      "python_prediction": 5.641491337690311,
+      "screen_time_hrs": 4.062044100038724,
+      "sleep_hrs": 6.133036874950213,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_112",
+      "kotlin_prediction": 3.6408578201715223,
+      "python_prediction": 3.6408578201715223,
+      "screen_time_hrs": 1.9190482293582525,
+      "sleep_hrs": 6.575936463366534,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_113",
+      "kotlin_prediction": 6.210179508647294,
+      "python_prediction": 6.210179508647294,
+      "screen_time_hrs": 4.692828505998372,
+      "sleep_hrs": 7.8708862296808935,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_114",
+      "kotlin_prediction": 6.179385526753564,
+      "python_prediction": 6.179385526753564,
+      "screen_time_hrs": 4.62412073040362,
+      "sleep_hrs": 4.799557507116384,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_115",
+      "kotlin_prediction": 6.094784109034305,
+      "python_prediction": 6.094784109034305,
+      "screen_time_hrs": 4.576527420571546,
+      "sleep_hrs": 8.525950731052982,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_116",
+      "kotlin_prediction": 6.733491451262422,
+      "python_prediction": 6.733491451262422,
+      "screen_time_hrs": 5.220945297247466,
+      "sleep_hrs": 4.960315844426641,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_117",
+      "kotlin_prediction": 8.803607993586843,
+      "python_prediction": 8.80360799358684,
+      "screen_time_hrs": 7.465131613601848,
+      "sleep_hrs": 6.808162035345253,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_118",
+      "kotlin_prediction": 8.77663523125556,
+      "python_prediction": 8.776635231255558,
+      "screen_time_hrs": 7.415799675270694,
+      "sleep_hrs": 5.0528702318345164,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_119",
+      "kotlin_prediction": 10.308965060868779,
+      "python_prediction": 10.308965060868779,
+      "screen_time_hrs": 9.066286876191324,
+      "sleep_hrs": 5.499399987439494,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_120",
+      "kotlin_prediction": 8.425649628289229,
+      "python_prediction": 8.425649628289229,
+      "screen_time_hrs": 7.074908344412256,
+      "sleep_hrs": 8.152483244037509,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_121",
+      "kotlin_prediction": 3.7601877301328828,
+      "python_prediction": 3.7601877301328823,
+      "screen_time_hrs": 2.0461283119933595,
+      "sleep_hrs": 6.485653029213665,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_122",
+      "kotlin_prediction": 7.128485189267529,
+      "python_prediction": 7.128485189267529,
+      "screen_time_hrs": 5.683803991362399,
+      "sleep_hrs": 8.298724358579783,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_123",
+      "kotlin_prediction": 4.0830420296957275,
+      "python_prediction": 4.0830420296957275,
+      "screen_time_hrs": 2.3708449454136176,
+      "sleep_hrs": 4.595036868579793,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_124",
+      "kotlin_prediction": 4.737007103824335,
+      "python_prediction": 4.737007103824336,
+      "screen_time_hrs": 3.092872619871949,
+      "sleep_hrs": 6.3052337632337245,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_125",
+      "kotlin_prediction": 9.356827096936433,
+      "python_prediction": 9.356827096936433,
+      "screen_time_hrs": 8.047010871074383,
+      "sleep_hrs": 5.7631600045894515,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_126",
+      "kotlin_prediction": 10.766627897381856,
+      "python_prediction": 10.766627897381856,
+      "screen_time_hrs": 9.56008371254396,
+      "sleep_hrs": 5.70547362540198,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_127",
+      "kotlin_prediction": 10.14153551922184,
+      "python_prediction": 10.14153551922184,
+      "screen_time_hrs": 8.926909954862587,
+      "sleep_hrs": 8.980321380356884,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_128",
+      "kotlin_prediction": 3.8813905779313305,
+      "python_prediction": 3.8813905779313305,
+      "screen_time_hrs": 2.1675315580675067,
+      "sleep_hrs": 5.732920525548167,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_129",
+      "kotlin_prediction": 3.424145363237816,
+      "python_prediction": 3.4241453632378165,
+      "screen_time_hrs": 1.6595278217444331,
+      "sleep_hrs": 4.264025323682079,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_130",
+      "kotlin_prediction": 4.908894266034168,
+      "python_prediction": 4.908894266034168,
+      "screen_time_hrs": 3.2929748188938497,
+      "sleep_hrs": 7.644474724335076,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_131",
+      "kotlin_prediction": 6.9699705868701765,
+      "python_prediction": 6.9699705868701765,
+      "screen_time_hrs": 5.489527847377796,
+      "sleep_hrs": 6.224259084070679,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_132",
+      "kotlin_prediction": 5.939207788608258,
+      "python_prediction": 5.939207788608258,
+      "screen_time_hrs": 4.396196850620262,
+      "sleep_hrs": 7.3812968978193885,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_133",
+      "kotlin_prediction": 4.089320364408588,
+      "python_prediction": 4.089320364408587,
+      "screen_time_hrs": 2.4127757996519152,
+      "sleep_hrs": 7.627263369361291,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_134",
+      "kotlin_prediction": 9.900736133790945,
+      "python_prediction": 9.900736133790945,
+      "screen_time_hrs": 8.650199099454616,
+      "sleep_hrs": 7.415691438422524,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_135",
+      "kotlin_prediction": 9.027536497303172,
+      "python_prediction": 9.027536497303172,
+      "screen_time_hrs": 7.686032318342313,
+      "sleep_hrs": 5.124646605570472,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_136",
+      "kotlin_prediction": 3.00149524103547,
+      "python_prediction": 3.00149524103547,
+      "screen_time_hrs": 1.2122978042234145,
+      "sleep_hrs": 4.831112418892796,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_137",
+      "kotlin_prediction": 7.4518095856798094,
+      "python_prediction": 7.451809585679809,
+      "screen_time_hrs": 5.996647575754248,
+      "sleep_hrs": 5.341535269510635,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_138",
+      "kotlin_prediction": 2.9699175299543756,
+      "python_prediction": 2.969917529954376,
+      "screen_time_hrs": 1.2034035595152301,
+      "sleep_hrs": 6.986318294984805,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_139",
+      "kotlin_prediction": 3.9264378466208925,
+      "python_prediction": 3.926437846620893,
+      "screen_time_hrs": 2.2487185778537544,
+      "sleep_hrs": 8.560832240863288,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_140",
+      "kotlin_prediction": 10.324307524884684,
+      "python_prediction": 10.324307524884684,
+      "screen_time_hrs": 9.08963154926062,
+      "sleep_hrs": 6.09146525476384,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_141",
+      "kotlin_prediction": 9.303309499004623,
+      "python_prediction": 9.303309499004623,
+      "screen_time_hrs": 7.994848460450849,
+      "sleep_hrs": 6.219930782499734,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_142",
+      "kotlin_prediction": 11.091461330991923,
+      "python_prediction": 11.091461330991924,
+      "screen_time_hrs": 9.921844385672642,
+      "sleep_hrs": 6.823763126761751,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_143",
+      "kotlin_prediction": 3.3868855752595506,
+      "python_prediction": 3.3868855752595506,
+      "screen_time_hrs": 1.6639007296845167,
+      "sleep_hrs": 8.088149986768062,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_144",
+      "kotlin_prediction": 10.828436687723904,
+      "python_prediction": 10.828436687723904,
+      "screen_time_hrs": 9.643130208799697,
+      "sleep_hrs": 7.1428174620484315,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_145",
+      "kotlin_prediction": 5.451950655001546,
+      "python_prediction": 5.451950655001546,
+      "screen_time_hrs": 3.8626953814753464,
+      "sleep_hrs": 6.49204630809961,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_146",
+      "kotlin_prediction": 7.440187898900577,
+      "python_prediction": 7.440187898900577,
+      "screen_time_hrs": 6.023610378098999,
+      "sleep_hrs": 8.740122906872436,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_147",
+      "kotlin_prediction": 6.989682724997536,
+      "python_prediction": 6.989682724997536,
+      "screen_time_hrs": 5.523269496139172,
+      "sleep_hrs": 7.307925459937087,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_148",
+      "kotlin_prediction": 6.3645362730069115,
+      "python_prediction": 6.3645362730069115,
+      "screen_time_hrs": 4.856098767957845,
+      "sleep_hrs": 7.658319136999106,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_149",
+      "kotlin_prediction": 5.496425045821536,
+      "python_prediction": 5.496425045821537,
+      "screen_time_hrs": 3.895972859736052,
+      "sleep_hrs": 5.244683386217037,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_150",
+      "kotlin_prediction": 7.099612814156654,
+      "python_prediction": 7.099612814156654,
+      "screen_time_hrs": 5.6324631513970305,
+      "sleep_hrs": 6.546083554092146,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_151",
+      "kotlin_prediction": 10.035528370167544,
+      "python_prediction": 10.035528370167544,
+      "screen_time_hrs": 8.793165844607884,
+      "sleep_hrs": 7.263740271386366,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_152",
+      "kotlin_prediction": 5.061621218008001,
+      "python_prediction": 5.061621218008001,
+      "screen_time_hrs": 3.437538203289355,
+      "sleep_hrs": 5.970762197839128,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_153",
+      "kotlin_prediction": 8.854667257493572,
+      "python_prediction": 8.854667257493572,
+      "screen_time_hrs": 7.532831957695144,
+      "sleep_hrs": 7.917714633875475,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_154",
+      "kotlin_prediction": 8.263326339286465,
+      "python_prediction": 8.263326339286465,
+      "screen_time_hrs": 6.870820251671301,
+      "sleep_hrs": 5.5849243469602445,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_155",
+      "kotlin_prediction": 10.876097650702414,
+      "python_prediction": 10.876097650702414,
+      "screen_time_hrs": 9.70852288578251,
+      "sleep_hrs": 8.36793736221028,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_156",
+      "kotlin_prediction": 8.657636480798969,
+      "python_prediction": 8.65763648079897,
+      "screen_time_hrs": 7.329359843900827,
+      "sleep_hrs": 8.614410861900593,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_157",
+      "kotlin_prediction": 3.3236383777763745,
+      "python_prediction": 3.323638377776374,
+      "screen_time_hrs": 1.5730902518973795,
+      "sleep_hrs": 6.1148811073956,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_158",
+      "kotlin_prediction": 6.927577912171329,
+      "python_prediction": 6.927577912171329,
+      "screen_time_hrs": 5.471507119525606,
+      "sleep_hrs": 8.593665602248064,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_159",
+      "kotlin_prediction": 6.6296727644473235,
+      "python_prediction": 6.6296727644473235,
+      "screen_time_hrs": 5.138041396934465,
+      "sleep_hrs": 7.422063979602547,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_160",
+      "kotlin_prediction": 5.12698678789424,
+      "python_prediction": 5.12698678789424,
+      "screen_time_hrs": 3.521647206415838,
+      "sleep_hrs": 7.170582915137173,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_161",
+      "kotlin_prediction": 4.32630313432201,
+      "python_prediction": 4.326303134322011,
+      "screen_time_hrs": 2.626240663497931,
+      "sleep_hrs": 4.095219096245533,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_162",
+      "kotlin_prediction": 4.141825156408882,
+      "python_prediction": 4.141825156408882,
+      "screen_time_hrs": 2.4742199249922834,
+      "sleep_hrs": 8.063987038932297,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_163",
+      "kotlin_prediction": 10.934951652425623,
+      "python_prediction": 10.934951652425621,
+      "screen_time_hrs": 9.7338982630675,
+      "sleep_hrs": 5.109246372888574,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_164",
+      "kotlin_prediction": 3.5295587416894367,
+      "python_prediction": 3.529558741689437,
+      "screen_time_hrs": 1.7836296610243614,
+      "sleep_hrs": 5.204685848195171,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_165",
+      "kotlin_prediction": 5.211335964127356,
+      "python_prediction": 5.211335964127356,
+      "screen_time_hrs": 3.6206560275455537,
+      "sleep_hrs": 7.89790836807904,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_166",
+      "kotlin_prediction": 8.683647306240212,
+      "python_prediction": 8.683647306240212,
+      "screen_time_hrs": 7.345043977334201,
+      "sleep_hrs": 7.559332103473816,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_167",
+      "kotlin_prediction": 7.5044316825082715,
+      "python_prediction": 7.5044316825082715,
+      "screen_time_hrs": 6.056904564877743,
+      "sleep_hrs": 5.6651123927617135,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_168",
+      "kotlin_prediction": 7.357456934964016,
+      "python_prediction": 7.357456934964016,
+      "screen_time_hrs": 5.9060921438816765,
+      "sleep_hrs": 6.268156133380046,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_169",
+      "kotlin_prediction": 7.398742822127162,
+      "python_prediction": 7.398742822127162,
+      "screen_time_hrs": 5.964078241549302,
+      "sleep_hrs": 7.4448940467102105,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_170",
+      "kotlin_prediction": 8.613359268555435,
+      "python_prediction": 8.613359268555435,
+      "screen_time_hrs": 7.27829782212386,
+      "sleep_hrs": 8.311068855708724,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_171",
+      "kotlin_prediction": 7.295810606649534,
+      "python_prediction": 7.295810606649534,
+      "screen_time_hrs": 5.8264889859423885,
+      "sleep_hrs": 5.112487313662682,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_172",
+      "kotlin_prediction": 3.802363899313118,
+      "python_prediction": 3.802363899313118,
+      "screen_time_hrs": 2.0679346476518323,
+      "sleep_hrs": 4.462476787212529,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_173",
+      "kotlin_prediction": 5.538270122116618,
+      "python_prediction": 5.538270122116618,
+      "screen_time_hrs": 3.9324850119953543,
+      "sleep_hrs": 4.519313687635672,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_174",
+      "kotlin_prediction": 8.214961740321723,
+      "python_prediction": 8.214961740321723,
+      "screen_time_hrs": 6.817605800185296,
+      "sleep_hrs": 5.474281189888138,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_175",
+      "kotlin_prediction": 3.6142001582590124,
+      "python_prediction": 3.614200158259012,
+      "screen_time_hrs": 1.905855075734053,
+      "sleep_hrs": 7.9055044833796,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_176",
+      "kotlin_prediction": 10.413427308660944,
+      "python_prediction": 10.413427308660944,
+      "screen_time_hrs": 9.17598901657464,
+      "sleep_hrs": 5.28726439528133,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_177",
+      "kotlin_prediction": 6.519213406298303,
+      "python_prediction": 6.519213406298304,
+      "screen_time_hrs": 5.00949809074201,
+      "sleep_hrs": 6.565550278815022,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_178",
+      "kotlin_prediction": 6.439333773268207,
+      "python_prediction": 6.439333773268208,
+      "screen_time_hrs": 4.95038330166636,
+      "sleep_hrs": 8.862293572651403,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_179",
+      "kotlin_prediction": 5.92016711032076,
+      "python_prediction": 5.920167110320761,
+      "screen_time_hrs": 4.354291958362781,
+      "sleep_hrs": 5.532094442731307,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_180",
+      "kotlin_prediction": 5.137574014087349,
+      "python_prediction": 5.137574014087349,
+      "screen_time_hrs": 3.5100423287289937,
+      "sleep_hrs": 5.1910691872839845,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_181",
+      "kotlin_prediction": 7.200013290196228,
+      "python_prediction": 7.200013290196228,
+      "screen_time_hrs": 5.724102427877322,
+      "sleep_hrs": 5.153303736798606,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_182",
+      "kotlin_prediction": 6.989341416483676,
+      "python_prediction": 6.989341416483676,
+      "screen_time_hrs": 5.4848775303186645,
+      "sleep_hrs": 4.0313379256773905,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_183",
+      "kotlin_prediction": 10.91660658934877,
+      "python_prediction": 10.91660658934877,
+      "screen_time_hrs": 9.708557250762027,
+      "sleep_hrs": 4.622964163901171,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_184",
+      "kotlin_prediction": 7.142766866160349,
+      "python_prediction": 7.14276686616035,
+      "screen_time_hrs": 5.657377967084345,
+      "sleep_hrs": 4.70028451461731,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_185",
+      "kotlin_prediction": 3.9385594544882,
+      "python_prediction": 3.9385594544881997,
+      "screen_time_hrs": 2.2217368219195084,
+      "sleep_hrs": 5.114358123633003,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_186",
+      "kotlin_prediction": 5.3041371041658785,
+      "python_prediction": 5.3041371041658785,
+      "screen_time_hrs": 3.6759612088017004,
+      "sleep_hrs": 4.0773851682801565,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_187",
+      "kotlin_prediction": 9.071485495148076,
+      "python_prediction": 9.071485495148075,
+      "screen_time_hrs": 7.765422601773061,
+      "sleep_hrs": 7.899350122962717,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_188",
+      "kotlin_prediction": 3.6459952748722784,
+      "python_prediction": 3.645995274872279,
+      "screen_time_hrs": 1.904022078421665,
+      "sleep_hrs": 4.80583707873788,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_189",
+      "kotlin_prediction": 3.0244369284294845,
+      "python_prediction": 3.0244369284294845,
+      "screen_time_hrs": 1.2729005655979129,
+      "sleep_hrs": 7.9305502902698235,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_190",
+      "kotlin_prediction": 5.496108442945133,
+      "python_prediction": 5.496108442945133,
+      "screen_time_hrs": 3.9371163697036913,
+      "sleep_hrs": 8.819237201126652,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_191",
+      "kotlin_prediction": 7.817620099546068,
+      "python_prediction": 7.817620099546068,
+      "screen_time_hrs": 6.402621675504299,
+      "sleep_hrs": 6.47836787122889,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_192",
+      "kotlin_prediction": 9.485249509783383,
+      "python_prediction": 9.485249509783383,
+      "screen_time_hrs": 8.191783813022816,
+      "sleep_hrs": 6.356189047437567,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_193",
+      "kotlin_prediction": 11.013662322247496,
+      "python_prediction": 11.013662322247496,
+      "screen_time_hrs": 9.82238252916813,
+      "sleep_hrs": 5.451371285970735,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_194",
+      "kotlin_prediction": 6.383911812788661,
+      "python_prediction": 6.383911812788661,
+      "screen_time_hrs": 4.880934417112179,
+      "sleep_hrs": 8.005714213778806,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_195",
+      "kotlin_prediction": 5.199648428678114,
+      "python_prediction": 5.199648428678115,
+      "screen_time_hrs": 3.599917135058463,
+      "sleep_hrs": 7.19222020507164,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_196",
+      "kotlin_prediction": 6.584688329519613,
+      "python_prediction": 6.584688329519613,
+      "screen_time_hrs": 5.076462502908818,
+      "sleep_hrs": 6.277935308736878,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_197",
+      "kotlin_prediction": 8.353984105843937,
+      "python_prediction": 8.353984105843937,
+      "screen_time_hrs": 6.983048516520502,
+      "sleep_hrs": 6.867667044712416,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_198",
+      "kotlin_prediction": 8.061063551646274,
+      "python_prediction": 8.061063551646274,
+      "screen_time_hrs": 6.686979952935902,
+      "sleep_hrs": 8.457330106129888,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_199",
+      "kotlin_prediction": 7.021337296427227,
+      "python_prediction": 7.021337296427227,
+      "screen_time_hrs": 5.525045649227376,
+      "sleep_hrs": 4.532255379078489,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_200",
+      "kotlin_prediction": 9.097839988697741,
+      "python_prediction": 9.09783998869774,
+      "screen_time_hrs": 7.798771340112205,
+      "sleep_hrs": 8.334601633273927,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_201",
+      "kotlin_prediction": 6.460410494407914,
+      "python_prediction": 6.460410494407915,
+      "screen_time_hrs": 4.9210505967926546,
+      "sleep_hrs": 4.384704915374924,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_202",
+      "kotlin_prediction": 10.52736967703841,
+      "python_prediction": 10.52736967703841,
+      "screen_time_hrs": 9.335404483954822,
+      "sleep_hrs": 8.481723840071922,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_203",
+      "kotlin_prediction": 8.827949797651467,
+      "python_prediction": 8.827949797651467,
+      "screen_time_hrs": 7.461684132966417,
+      "sleep_hrs": 4.258966733446833,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_204",
+      "kotlin_prediction": 3.968401694869821,
+      "python_prediction": 3.9684016948698204,
+      "screen_time_hrs": 2.2503628768929698,
+      "sleep_hrs": 4.819974191887685,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_205",
+      "kotlin_prediction": 5.163299042119497,
+      "python_prediction": 5.163299042119497,
+      "screen_time_hrs": 3.5381353623707255,
+      "sleep_hrs": 5.231685078179122,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_206",
+      "kotlin_prediction": 5.590969121921344,
+      "python_prediction": 5.590969121921345,
+      "screen_time_hrs": 4.024906519202083,
+      "sleep_hrs": 7.607333621009319,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_207",
+      "kotlin_prediction": 7.729171920712949,
+      "python_prediction": 7.7291719207129495,
+      "screen_time_hrs": 6.33168556431872,
+      "sleep_hrs": 8.549261237075672,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_208",
+      "kotlin_prediction": 3.1758190913216624,
+      "python_prediction": 3.1758190913216624,
+      "screen_time_hrs": 1.4384380352778505,
+      "sleep_hrs": 8.188557964732482,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_209",
+      "kotlin_prediction": 6.25933294623106,
+      "python_prediction": 6.25933294623106,
+      "screen_time_hrs": 4.713660429159169,
+      "sleep_hrs": 5.1182016063877676,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_210",
+      "kotlin_prediction": 5.217360066349876,
+      "python_prediction": 5.217360066349876,
+      "screen_time_hrs": 3.60700004140737,
+      "sleep_hrs": 6.1638399241904445,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_211",
+      "kotlin_prediction": 7.919694568574696,
+      "python_prediction": 7.919694568574696,
+      "screen_time_hrs": 6.496519352598845,
+      "sleep_hrs": 5.125310534587934,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_212",
+      "kotlin_prediction": 10.979204280736322,
+      "python_prediction": 10.979204280736322,
+      "screen_time_hrs": 9.778093798942425,
+      "sleep_hrs": 4.823190324471706,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_213",
+      "kotlin_prediction": 7.300114246472347,
+      "python_prediction": 7.300114246472347,
+      "screen_time_hrs": 5.867426573218547,
+      "sleep_hrs": 8.241826888704647,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_214",
+      "kotlin_prediction": 9.904931021566187,
+      "python_prediction": 9.904931021566187,
+      "screen_time_hrs": 8.672526381450206,
+      "sleep_hrs": 8.951476756594495,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_215",
+      "kotlin_prediction": 3.338425730475501,
+      "python_prediction": 3.338425730475501,
+      "screen_time_hrs": 1.5664637507516423,
+      "sleep_hrs": 4.175744407221361,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_216",
+      "kotlin_prediction": 9.746498465586367,
+      "python_prediction": 9.746498465586367,
+      "screen_time_hrs": 8.479345615342687,
+      "sleep_hrs": 6.963807168993483,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_217",
+      "kotlin_prediction": 5.594720867304241,
+      "python_prediction": 5.594720867304241,
+      "screen_time_hrs": 4.039332084870763,
+      "sleep_hrs": 8.503242481684634,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_218",
+      "kotlin_prediction": 9.101398496183005,
+      "python_prediction": 9.101398496183005,
+      "screen_time_hrs": 7.785201391182483,
+      "sleep_hrs": 6.836066566824649,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_219",
+      "kotlin_prediction": 5.975404383612454,
+      "python_prediction": 5.975404383612454,
+      "screen_time_hrs": 4.399952148265527,
+      "sleep_hrs": 4.355932768562163,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 4.440892098500626e-16,
+      "case_id": "seeded_220",
+      "kotlin_prediction": 3.312235887753074,
+      "python_prediction": 3.3122358877530744,
+      "screen_time_hrs": 1.57278144171213,
+      "sleep_hrs": 7.143243204545798,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_221",
+      "kotlin_prediction": 5.384719678698864,
+      "python_prediction": 5.384719678698864,
+      "screen_time_hrs": 3.7784106361950722,
+      "sleep_hrs": 5.449671792027222,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_222",
+      "kotlin_prediction": 4.4699384129550745,
+      "python_prediction": 4.469938412955075,
+      "screen_time_hrs": 2.801598636977987,
+      "sleep_hrs": 5.9161924928147975,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_223",
+      "kotlin_prediction": 10.325843223727965,
+      "python_prediction": 10.325843223727967,
+      "screen_time_hrs": 9.119028679956433,
+      "sleep_hrs": 8.482477832893792,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_224",
+      "kotlin_prediction": 4.217151071466057,
+      "python_prediction": 4.217151071466057,
+      "screen_time_hrs": 2.5172866034939916,
+      "sleep_hrs": 4.805722585679315,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_225",
+      "kotlin_prediction": 8.251313730841405,
+      "python_prediction": 8.251313730841405,
+      "screen_time_hrs": 6.854323243610673,
+      "sleep_hrs": 5.274827775703749,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_226",
+      "kotlin_prediction": 9.76354611028238,
+      "python_prediction": 9.76354611028238,
+      "screen_time_hrs": 8.491088069269423,
+      "sleep_hrs": 6.398365026007742,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_227",
+      "kotlin_prediction": 6.152290964437943,
+      "python_prediction": 6.152290964437942,
+      "screen_time_hrs": 4.602557594078965,
+      "sleep_hrs": 5.4483218926241195,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_228",
+      "kotlin_prediction": 6.144399870592317,
+      "python_prediction": 6.144399870592317,
+      "screen_time_hrs": 4.608118885422913,
+      "sleep_hrs": 6.657621471403566,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 8.881784197001252e-16,
+      "case_id": "seeded_229",
+      "kotlin_prediction": 5.259596448867257,
+      "python_prediction": 5.259596448867256,
+      "screen_time_hrs": 3.6599837702844407,
+      "sleep_hrs": 6.821591884844475,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_230",
+      "kotlin_prediction": 4.644007411868149,
+      "python_prediction": 4.644007411868149,
+      "screen_time_hrs": 3.020097662919267,
+      "sleep_hrs": 8.638788452905061,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_231",
+      "kotlin_prediction": 8.530027566029421,
+      "python_prediction": 8.530027566029421,
+      "screen_time_hrs": 7.176453990223222,
+      "sleep_hrs": 7.2453178291581715,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_232",
+      "kotlin_prediction": 7.066855604989307,
+      "python_prediction": 7.066855604989307,
+      "screen_time_hrs": 5.570383254056309,
+      "sleep_hrs": 4.227507116465594,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 1.7763568394002505e-15,
+      "case_id": "seeded_233",
+      "kotlin_prediction": 10.018238227518568,
+      "python_prediction": 10.01823822751857,
+      "screen_time_hrs": 8.751965030520838,
+      "sleep_hrs": 5.313245346398379,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_234",
+      "kotlin_prediction": 7.031019663241922,
+      "python_prediction": 7.031019663241922,
+      "screen_time_hrs": 5.576259773648208,
+      "sleep_hrs": 8.049459340039649,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_235",
+      "kotlin_prediction": 4.483185481473129,
+      "python_prediction": 4.483185481473129,
+      "screen_time_hrs": 2.8246515266549896,
+      "sleep_hrs": 6.6769837578236455,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_236",
+      "kotlin_prediction": 10.896777143500271,
+      "python_prediction": 10.896777143500271,
+      "screen_time_hrs": 9.70753455517075,
+      "sleep_hrs": 6.369483860961001,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_237",
+      "kotlin_prediction": 8.840760696127537,
+      "python_prediction": 8.840760696127537,
+      "screen_time_hrs": 7.484571200912312,
+      "sleep_hrs": 5.045824404035017,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_238",
+      "kotlin_prediction": 10.068856437848472,
+      "python_prediction": 10.068856437848472,
+      "screen_time_hrs": 8.819544105579956,
+      "sleep_hrs": 6.453155205641674,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_239",
+      "kotlin_prediction": 3.4889179114662423,
+      "python_prediction": 3.4889179114662423,
+      "screen_time_hrs": 1.7741719178379483,
+      "sleep_hrs": 8.149866465838414,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_240",
+      "kotlin_prediction": 8.316139654084408,
+      "python_prediction": 8.316139654084408,
+      "screen_time_hrs": 6.965408757805193,
+      "sleep_hrs": 8.849094075746844,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_241",
+      "kotlin_prediction": 6.987201610610742,
+      "python_prediction": 6.987201610610742,
+      "screen_time_hrs": 5.49064196363135,
+      "sleep_hrs": 4.7260259904991795,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_242",
+      "kotlin_prediction": 6.110221886780758,
+      "python_prediction": 6.110221886780758,
+      "screen_time_hrs": 4.566575776893698,
+      "sleep_hrs": 6.24011446690975,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_243",
+      "kotlin_prediction": 3.8605907141912987,
+      "python_prediction": 3.8605907141912987,
+      "screen_time_hrs": 2.172328493647119,
+      "sleep_hrs": 8.070691443105396,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_244",
+      "kotlin_prediction": 6.874293727388841,
+      "python_prediction": 6.874293727388841,
+      "screen_time_hrs": 5.397524516567223,
+      "sleep_hrs": 7.1486344757810745,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_245",
+      "kotlin_prediction": 7.09138435433913,
+      "python_prediction": 7.09138435433913,
+      "screen_time_hrs": 5.640559149040024,
+      "sleep_hrs": 8.005007654050063,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_246",
+      "kotlin_prediction": 3.079708274466659,
+      "python_prediction": 3.079708274466659,
+      "screen_time_hrs": 1.3365619060313785,
+      "sleep_hrs": 8.302362533567592,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_247",
+      "kotlin_prediction": 8.03787307964732,
+      "python_prediction": 8.03787307964732,
+      "screen_time_hrs": 6.629503592658683,
+      "sleep_hrs": 5.650306367796085,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_248",
+      "kotlin_prediction": 3.267125400885393,
+      "python_prediction": 3.267125400885393,
+      "screen_time_hrs": 1.4979515345840626,
+      "sleep_hrs": 4.868961332760737,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_249",
+      "kotlin_prediction": 10.894377116940637,
+      "python_prediction": 10.894377116940637,
+      "screen_time_hrs": 9.68169946739649,
+      "sleep_hrs": 4.365374647079379,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_250",
+      "kotlin_prediction": 8.432830734268581,
+      "python_prediction": 8.432830734268581,
+      "screen_time_hrs": 7.0485732448364935,
+      "sleep_hrs": 5.218831338930158,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_251",
+      "kotlin_prediction": 4.024743878438029,
+      "python_prediction": 4.024743878438029,
+      "screen_time_hrs": 2.308401536678151,
+      "sleep_hrs": 4.608215140190101,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_252",
+      "kotlin_prediction": 4.795201492417552,
+      "python_prediction": 4.795201492417552,
+      "screen_time_hrs": 3.1432449385218035,
+      "sleep_hrs": 5.261511879025223,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_253",
+      "kotlin_prediction": 9.935929015584467,
+      "python_prediction": 9.935929015584467,
+      "screen_time_hrs": 8.670348116781671,
+      "sleep_hrs": 5.895809006951686,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_254",
+      "kotlin_prediction": 5.274684425330964,
+      "python_prediction": 5.274684425330964,
+      "screen_time_hrs": 3.6953792947665476,
+      "sleep_hrs": 8.475602564087328,
+      "within_tolerance": true
+    },
+    {
+      "absolute_difference": 0.0,
+      "case_id": "seeded_255",
+      "kotlin_prediction": 6.35572029978419,
+      "python_prediction": 6.35572029978419,
+      "screen_time_hrs": 4.814992253645912,
+      "sleep_hrs": 4.931909788753594,
+      "within_tolerance": true
+    }
+  ],
+  "valid_input_count": 287
+}

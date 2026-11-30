@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Resilio"
 include(":app")
+includeBuild("ai-engine/ml-plan-a/kotlin-inference")

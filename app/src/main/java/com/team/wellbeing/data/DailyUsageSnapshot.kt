@@ -1,11 +1,27 @@
 package com.team.wellbeing.data
 
+enum class UsageObservationStatus {
+    /** Positive result for an elapsed local day; Android does not guarantee complete retention. */
+    COMPLETE,
+    /** Positive result for the current, necessarily incomplete local day. */
+    PARTIAL,
+    /** Preserved from a database version that did not record collection status. */
+    LEGACY_UNVERIFIED
+}
+
+enum class UsageCollectionStatus {
+    COMPLETE,
+    PARTIAL,
+    UNAVAILABLE
+}
+
 /** A privacy-preserving daily aggregate. Individual app names are never stored. */
 data class DailyUsageSnapshot(
     val dateKey: String,
     val totalForegroundMillis: Long,
     val appsWithUsage: Int,
-    val sampledAtMillis: Long
+    val sampledAtMillis: Long,
+    val observationStatus: UsageObservationStatus = UsageObservationStatus.LEGACY_UNVERIFIED
 )
 
 /** A day assembled from the usage aggregate and the user's optional check-in. */
@@ -14,8 +30,24 @@ data class DailyWellbeingRecord(
     val screenTimeMillis: Long?,
     val stressLevel: Int?,
     val sleepMinutes: Int?,
-    val sleepQuality: Int?
+    val sleepQuality: Int?,
+    val usageObservationStatus: UsageObservationStatus? = null
 )
+
+data class UsageCoverageSummary(
+    val windowStartDateKey: String,
+    val todayDateKey: String,
+    val expectedCompletedDays: Int,
+    val observedCompletedDays: Int,
+    val missingDateKeys: List<String>,
+    val hasUsageAccess: Boolean,
+    val usageStatsServiceAvailable: Boolean,
+    val todayStatus: UsageCollectionStatus
+) {
+    val isHistoryComplete: Boolean
+        get() = missingDateKeys.isEmpty()
+}
+
 
 /** Most recent dates containing at least one self-reported check-in value, oldest first. */
 fun recentCheckInRecords(
