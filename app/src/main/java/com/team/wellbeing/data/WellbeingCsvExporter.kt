@@ -42,12 +42,11 @@ object WellbeingCsvExporter {
         if (lateNightUsage.isNotEmpty()) {
             appendLine()
             appendLine("late_night_app_usage")
-            appendLine("date,app_name,package_name,foreground_millis,activity,activity_detail,intentional,productive,flagged")
+            appendLine("date,app_name,package_name,foreground_millis,productive,flagged")
             lateNightUsage.sortedWith(compareBy<LateNightAppUsage> { it.dateKey }.thenByDescending { it.foregroundMillis }).forEach { row ->
                 appendLine(listOf(
                     row.dateKey, row.appLabel, row.packageName, row.foregroundMillis.toString(),
-                    LateNightActivity.from(row.activity)?.label.orEmpty(), row.activityDetail.orEmpty(),
-                    row.intentional?.toString().orEmpty(), row.productive?.toString().orEmpty(),
+                    row.productive?.toString().orEmpty(),
                     if (!row.isReviewed) "unreviewed" else row.shouldFlag.toString()
                 ).joinToString(",") { escape(it) })
             }

@@ -33,8 +33,8 @@ data class LateNightAppUsage(
     val intentional: Boolean? = null,
     val productive: Boolean? = null
 ) {
-    val isReviewed: Boolean get() = activity != null && intentional != null && productive != null
-    val shouldFlag: Boolean get() = isReviewed && (!intentional!! || !productive!!)
+    val isReviewed: Boolean get() = productive != null
+    val shouldFlag: Boolean get() = productive == false
 }
 
 enum class LateNightActivity(val label: String) {
@@ -124,7 +124,11 @@ object LateNightUsageRepository {
                     else @Suppress("DEPRECATION") context.packageManager.getApplicationInfo(packageName, 0)
                 context.packageManager.getApplicationLabel(info).toString()
             } catch (_: PackageManager.NameNotFoundException) { null }
-            label?.let { LateNightAppUsage(dateKey, packageName, it, duration) }
+            label?.takeIf { duration >= 60_000L }?.let {
+                val normalized = (it + " " + packageName).lowercase()
+                val knownUnproductive = listOf("netflix", "prime video", "disney+", "hotstar", "youtube music", "twitch", "mx player").any(normalized::contains)
+                LateNightAppUsage(dateKey, packageName, it, duration, productive = if (knownUnproductive) false else null)
+            }
         }.sortedByDescending { it.foregroundMillis }
     }
 }
@@ -157,7 +161,7 @@ object LateNightReviewScheduler {
         manager.notify(REQUEST_CODE, Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_focus)
             .setContentTitle("Your late-night usage is ready to review")
-            .setContentText("Tell Resilio what you were doing and whether it was productive.")
+            .setContentText("Review the apps and time spent during your late-night window.")
             .setContentIntent(open).setAutoCancel(true).build())
     }
 }
@@ -173,8 +177,8 @@ class LateNightReviewReceiver : BroadcastReceiver() {
                         val now = System.currentTimeMillis()
                         val rows = LateNightUsageRepository.collectPreviousNight(context, now)
                         if (rows != null) {
-                            if (rows.isNotEmpty()) db.replaceLateNightUsage(rows)
                             val dateKey = LateNightUsageRepository.previousNightWindow(now).first
+                            db.replaceLateNightUsage(dateKey, rows)
                             db.markLateNightWindowCollected(dateKey, now)
                             val count = db.getLateNightUsage(dateKey).count { !it.isReviewed }
                             LateNightReviewScheduler.notifyReviewAvailable(context, count)

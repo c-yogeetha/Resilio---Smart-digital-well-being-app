@@ -129,6 +129,7 @@ fun DashboardScreen(
     var habitDefinitions by remember { mutableStateOf(HabitCatalog.all) }
     var focusTasks by remember { mutableStateOf<List<FocusTask>>(emptyList()) }
     var lateNightUsage by remember { mutableStateOf<List<LateNightAppUsage>>(emptyList()) }
+    var lateNightWindowCollected by remember { mutableStateOf(false) }
     var showDeleteDataConfirmation by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -156,7 +157,7 @@ fun DashboardScreen(
                     if (collection.hasUsageAccess && collection.usageStatsServiceAvailable && LocalTime.now().hour >= LateNightUsageRepository.REVIEW_HOUR) {
                         val nightRows = LateNightUsageRepository.collectPreviousNight(context.applicationContext, refreshTime)
                         if (nightRows != null) {
-                            if (nightRows.isNotEmpty()) database.replaceLateNightUsage(nightRows)
+                            database.replaceLateNightUsage(expectedNightDateKey, nightRows)
                             database.markLateNightWindowCollected(expectedNightDateKey, refreshTime)
                         }
                     }
@@ -227,8 +228,9 @@ fun DashboardScreen(
                 aiAdvisor = refreshed.aiAdvisor
                 completedHabitIds = refreshed.completedHabitIds
                 lateNightUsage = refreshed.lateNightUsage
-                if (refreshed.lateNightUsage.any { !it.isReviewed }) {
-                    LateNightReviewScheduler.notifyReviewAvailable(context, refreshed.lateNightUsage.count { !it.isReviewed })
+                lateNightWindowCollected = refreshed.lateNightWindowCollected
+                if (refreshed.lateNightWindowCollected && refreshed.lateNightUsage.isNotEmpty() && selectedTab == 0) {
+                    selectedTab = 3
                 }
             } finally {
                 isRefreshing = false
@@ -272,7 +274,7 @@ fun DashboardScreen(
         focusDeadlineElapsedMillis = focusNowElapsedMillis() + durationMillis
         focusIsRunning = true
         activeFocusTaskId = taskId
-        selectedTab = 2
+        selectedTab = 0
         if (taskId > 0L) {
             FocusSessionNotifications.scheduleTaskCompletion(context, taskId, taskTitle, focusDeadlineElapsedMillis)
         } else {
@@ -334,7 +336,7 @@ fun DashboardScreen(
                 focusDurationMinutes = activeTask.durationMinutes
                 focusRemainingMillis = remaining
                 activeFocusTaskId = activeTask.id
-                selectedTab = 2
+                selectedTab = 0
                 focusTasks = withContext(Dispatchers.IO) { database.getFocusTasks() }
                 if (remaining > 0L) {
                     focusDeadlineElapsedMillis = focusNowElapsedMillis() + remaining
@@ -424,7 +426,8 @@ fun DashboardScreen(
                         Triple("Home", Icons.Outlined.Home, 0),
                         Triple("Insights", Icons.Outlined.QueryStats, 1),
                         Triple("To-do", Icons.Outlined.CalendarMonth, 2),
-                        Triple("Profile", Icons.Outlined.PersonOutline, 3)
+                        Triple("Late Night", Icons.Outlined.QueryStats, 3),
+                        Triple("Profile", Icons.Outlined.PersonOutline, 4)
                     )
                     navItems.forEach { (label, icon, index) ->
                         val selected = selectedTab == index
@@ -485,6 +488,7 @@ fun DashboardScreen(
                             focusRemainingMillis = duration
                             focusDeadlineElapsedMillis = focusNowElapsedMillis() + duration
                             focusIsRunning = true
+                            selectedTab = 0
                             if (activeFocusTaskId > 0L) {
                                 val task = focusTasks.firstOrNull { it.id == activeFocusTaskId }
                                 FocusSessionNotifications.scheduleTaskCompletion(context, activeFocusTaskId, task?.title ?: "Focus session", focusDeadlineElapsedMillis)
@@ -602,7 +606,20 @@ fun DashboardScreen(
                 } },
                 modifier = Modifier.padding(innerPadding)
             )
-            3 -> ProfileScreen(
+            3 -> LateNightUsageScreen(
+                rows = lateNightUsage,
+                collected = lateNightWindowCollected,
+                onProductivityChange = { row, productive ->
+                    coroutineScope.launch {
+                        val updated = row.copy(productive = productive)
+                        withContext(Dispatchers.IO) { database.saveLateNightReview(updated) }
+                        lateNightUsage = withContext(Dispatchers.IO) { database.getLateNightUsage(row.dateKey) }
+                        refreshDashboard()
+                    }
+                },
+                modifier = Modifier.padding(innerPadding)
+            )
+            4 -> ProfileScreen(
                 insights = insights,
                 onExportClick = { exportCsvLauncher.launch("resilio-wellbeing-export.csv") },
                 onDeleteClick = { showDeleteDataConfirmation = true },
@@ -667,18 +684,20 @@ fun DashboardScreen(
                 fontSize = 13.sp
             )
 
-            if (lateNightUsage.isNotEmpty()) {
+            if (focusIsRunning) {
                 Spacer(Modifier.height(18.dp))
-                LateNightReviewCard(
-                    rows = lateNightUsage,
-                    onSaveReview = { reviewed ->
-                        coroutineScope.launch {
-                            withContext(Dispatchers.IO) { database.saveLateNightReview(reviewed) }
-                            lateNightUsage = withContext(Dispatchers.IO) { database.getLateNightUsage(reviewed.dateKey) }
-                            refreshDashboard()
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable { selectedTab = 2 },
+                    color = ResilioPanelAlt, shape = RoundedCornerShape(18.dp)
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("FOCUS SESSION IN PROGRESS", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(UsageStatsRepository.formatDuration(focusRemainingMillis), color = ResilioWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         }
+                        Text("Open timer →", color = ResilioLavender, fontSize = 11.sp)
                     }
-                )
+                }
             }
 
             Spacer(Modifier.height(22.dp))

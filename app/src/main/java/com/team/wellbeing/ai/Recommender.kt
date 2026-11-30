@@ -24,9 +24,9 @@ internal val candidates: List<Candidate> = listOf(
     Candidate(
         id = "C7", priority = 6, requires = Fact.FlaggedLateNightUse,
         check = { Check.Ok(0) },
-        action = { _, _ -> "Review the late-night apps you marked as unintentional or not productive. Try setting a stopping point or replacing that activity with something that supports your priorities." },
+        action = { _, _ -> "Review the late-night apps you marked as unproductive. Try setting a stopping point or replacing that activity with something that supports your priorities." },
         explain = { c, _ ->
-            "You reviewed ${c.input.flaggedLateNightMinutes} late-night minutes as unintentional or non-productive. Intentional use can still be flagged when it was not useful to you. This is a reflection prompt, not a judgement about the app or the person."
+            "You marked ${c.input.flaggedLateNightMinutes} late-night minutes as unproductive. This is a reflection prompt, not a judgement about the app or the person."
         }
     ),
     Candidate(

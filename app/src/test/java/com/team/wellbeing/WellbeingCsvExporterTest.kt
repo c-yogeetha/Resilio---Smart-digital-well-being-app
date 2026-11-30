@@ -49,7 +49,7 @@ class WellbeingCsvExporterTest {
                 activity = "VIDEO", activityDetail = "Watched a tutorial", intentional = true, productive = false))
         )
         assertTrue(csv.contains("late_night_app_usage"))
-        assertTrue(csv.contains("""2026-11-30,"Video, App",video.app,1200000,Videos or entertainment,Watched a tutorial,true,false,true"""))
+        assertTrue(csv.contains("""2026-11-30,"Video, App",video.app,1200000,false,true"""))
     }
 
 }
