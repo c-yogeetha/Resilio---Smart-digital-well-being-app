@@ -14,9 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.team.wellbeing.baseline.BaselineComparisonStatus
+import com.team.wellbeing.baseline.BaselineMetric
+import com.team.wellbeing.baseline.PersonalBaselineAnalysis
 import com.team.wellbeing.data.HabitCatalog
 import com.team.wellbeing.data.WellbeingInsights
 import com.team.wellbeing.data.WellbeingRecommendation
+import com.team.wellbeing.data.UsageCollectionStatus
+import com.team.wellbeing.data.UsageCoverageSummary
 import com.team.wellbeing.data.UsageStatsRepository
 import com.team.wellbeing.data.formatSleepDuration
 import com.team.wellbeing.ui.components.ResilioBlack
@@ -26,10 +31,13 @@ import com.team.wellbeing.ui.components.ResilioPanel
 import com.team.wellbeing.ui.components.ResilioPanelAlt
 import com.team.wellbeing.ui.components.ResilioPurple
 import com.team.wellbeing.ui.components.ResilioWhite
+import kotlin.math.roundToInt
 
 @Composable
 internal fun InsightsScreen(
     insights: WellbeingInsights,
+    baseline: PersonalBaselineAnalysis,
+    usageCoverage: UsageCoverageSummary?,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -65,6 +73,51 @@ internal fun InsightsScreen(
                     fontSize = 10.sp,
                     lineHeight = 15.sp
                 )
+                Spacer(Modifier.height(12.dp))
+                if (usageCoverage == null) {
+                    Text(
+                        "Daily screen-time history coverage is loading.",
+                        color = ResilioMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                } else {
+                    Text(
+                        "Verified completed days: ${usageCoverage.observedCompletedDays}/${usageCoverage.expectedCompletedDays}; missing: ${usageCoverage.missingDateKeys.size}.",
+                        color = ResilioWhite,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp
+                    )
+                    Text(
+                        when {
+                            !usageCoverage.hasUsageAccess ->
+                                "Usage Access is off. Missing days are not interpreted as zero."
+                            !usageCoverage.usageStatsServiceAvailable ->
+                                "Android UsageStats is unavailable. Missing days are not interpreted as zero."
+                            else ->
+                                "Coverage is based on available UsageStats; Android may not retain all requested history."
+                        },
+                        color = ResilioMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                    Text(
+                        when (usageCoverage.todayStatus) {
+                            UsageCollectionStatus.COMPLETE -> "Today: complete observation."
+                            UsageCollectionStatus.PARTIAL -> "Today: partial observation; excluded from completed-day baselines."
+                            UsageCollectionStatus.UNAVAILABLE -> "Today: unavailable; not treated as zero."
+                        },
+                        color = ResilioMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                    Text(
+                        "Existing pattern summaries keep their stored-history behavior; the verified count excludes legacy rows and today's partial sample.",
+                        color = ResilioMuted,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                }
             }
         }
 
@@ -90,6 +143,9 @@ internal fun InsightsScreen(
                 "Average sleep quality: %.1f / 5".format(java.util.Locale.getDefault(), it)
             } ?: "Based on your daily check-ins"
         )
+
+        Spacer(Modifier.height(18.dp))
+        PersonalBaselineCard(baseline)
 
         Spacer(Modifier.height(18.dp))
         Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
@@ -135,6 +191,83 @@ internal fun InsightsScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun PersonalBaselineCard(analysis: PersonalBaselineAnalysis) {
+    val policy = analysis.baseline.policy
+    Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Text(
+                "PERSONAL BASELINE",
+                color = ResilioLavender,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Previous ${policy.windowDays} calendar days; comparison day excluded. Each measure needs ${policy.minimumObservations} valid days. Missing dates are not zero.",
+                color = ResilioMuted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            BaselineMetricRow(analysis, BaselineMetric.SCREEN_TIME, "Screen time") {
+                UsageStatsRepository.formatDuration(it.toLong())
+            }
+            BaselineMetricRow(analysis, BaselineMetric.SLEEP_DURATION, "Sleep duration") {
+                formatSleepDuration(it.roundToInt())
+            }
+            BaselineMetricRow(analysis, BaselineMetric.SLEEP_QUALITY, "Sleep quality") {
+                "%.1f / 5".format(java.util.Locale.getDefault(), it)
+            }
+            BaselineMetricRow(analysis, BaselineMetric.STRESS, "Self-reported stress") {
+                "%.1f / 10".format(java.util.Locale.getDefault(), it)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "A reference range describes this history; it is not a wellbeing threshold or diagnosis.",
+                color = ResilioMuted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun BaselineMetricRow(
+    analysis: PersonalBaselineAnalysis,
+    metric: BaselineMetric,
+    label: String,
+    formatValue: (Double) -> String
+) {
+    val metricBaseline = analysis.baseline.metrics.getValue(metric)
+    val comparison = analysis.comparisons.getValue(metric)
+    val statusText = when (comparison.status) {
+        BaselineComparisonStatus.WITHIN_REFERENCE_RANGE -> "Within your reference range"
+        BaselineComparisonStatus.HIGHER_THAN_REFERENCE_RANGE -> "Higher than your reference range"
+        BaselineComparisonStatus.LOWER_THAN_REFERENCE_RANGE -> "Lower than your reference range"
+        BaselineComparisonStatus.BASELINE_UNAVAILABLE -> "Baseline unavailable"
+        BaselineComparisonStatus.CURRENT_VALUE_UNAVAILABLE -> "Today's value unavailable"
+    }
+    val rangeText = metricBaseline.referenceRange?.let { range ->
+        "${formatValue(range.lowerInclusive)}–${formatValue(range.upperInclusive)}"
+    } ?: "unavailable"
+    val currentText = comparison.currentValue?.let(formatValue) ?: "unavailable"
+
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(label, color = ResilioWhite, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(statusText, color = ResilioLavender, fontSize = 11.sp)
+        Text(
+            "${metricBaseline.observationCount} valid days · Today: $currentText · Personal range: $rangeText",
+            color = ResilioMuted,
+            fontSize = 10.sp,
+            lineHeight = 15.sp
+        )
     }
 }
 

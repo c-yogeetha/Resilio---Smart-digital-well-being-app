@@ -1,0 +1,322 @@
+{
+  "baseline_comparison_cv": {
+    "absolute_mae_reduction": 1.3516510492750684,
+    "baseline_mae_fold_std": 0.02823882989516117,
+    "mean_baseline_mae": 2.398560013368056,
+    "relative_mae_reduction_percent": 56.352604968890525,
+    "selected_model_mae": 1.0469089640929874,
+    "selected_model_mae_fold_std": 0.009315706411447877
+  },
+  "configuration_fingerprint": "c6b7add98646e6147ef9e591c318212360ea256ef6362aec138e8f4d71d3c862",
+  "created_at_utc": "2026-11-29T17:24:52.885849+00:00",
+  "cross_validation": {
+    "candidate_models": [
+      "mean",
+      "linear",
+      "ridge"
+    ],
+    "candidate_results_by_experiment": {
+      "A": {
+        "candidate_models": [
+          "mean",
+          "linear",
+          "ridge"
+        ],
+        "configuration_fingerprint": "c6b7add98646e6147ef9e591c318212360ea256ef6362aec138e8f4d71d3c862",
+        "cv_seed": 42,
+        "dataset_fingerprint": "5a928238df1744937910bf35169d3118742223a56fdc4e72a95949264b74d59d",
+        "experiment_name": "A",
+        "feature_columns": [
+          "age",
+          "gender",
+          "screen_time_hrs",
+          "sleep_hrs",
+          "activity_min_day"
+        ],
+        "fold_assignment": "shuffled KFold; preprocessing is fitted within each fold",
+        "folds": 5,
+        "provenance_id": "32ecdb1b993823269f29b057957da37af97f7d5456ea9828aaf6b2548bc5f2df",
+        "records": [
+          {
+            "mae_fold_scores": [
+              1.0392240831760882,
+              1.0422608658750832,
+              1.0383311725721611,
+              1.0626047382768142,
+              1.0522660786218971
+            ],
+            "mae_mean": 1.0469373877044088,
+            "mae_std": 0.009265988160170241,
+            "model": "ridge",
+            "r2_fold_scores": [
+              0.7767120447837541,
+              0.7728569555831776,
+              0.763339318402048,
+              0.7750531969063443,
+              0.7713098802698038
+            ],
+            "r2_mean": 0.7718542791890256,
+            "r2_std": 0.0046397682802896195,
+            "rmse_fold_scores": [
+              1.3065792480963616,
+              1.31277560959353,
+              1.3052095479570949,
+              1.3219809680843635,
+              1.3187706718877001
+            ],
+            "rmse_mean": 1.31306320912381,
+            "rmse_std": 0.006571240581451584
+          },
+          {
+            "mae_fold_scores": [
+              1.039234489472518,
+              1.0422756419894954,
+              1.0383515167699704,
+              1.0626063418898275,
+              1.052280483269612
+            ],
+            "mae_mean": 1.0469496946782848,
+            "mae_std": 0.009261184936711147,
+            "model": "linear",
+            "r2_fold_scores": [
+              0.7767132970920463,
+              0.7728560978967629,
+              0.7633359472755573,
+              0.7750553172790365,
+              0.7713101677837083
+            ],
+            "r2_mean": 0.7718541654654223,
+            "r2_std": 0.004641516482864026,
+            "rmse_fold_scores": [
+              1.306575584122818,
+              1.3127780880950088,
+              1.305218843989677,
+              1.321974737502485,
+              1.3187698428946841
+            ],
+            "rmse_mean": 1.3130634193209345,
+            "rmse_std": 0.006567886164209318
+          },
+          {
+            "mae_fold_scores": [
+              2.4170034088541668,
+              2.4002303767361113,
+              2.3464004583333335,
+              2.4289028784722224,
+              2.4002629444444445
+            ],
+            "mae_mean": 2.398560013368056,
+            "mae_std": 0.02823882989516117,
+            "model": "mean",
+            "r2_fold_scores": [
+              -0.0002863594217805687,
+              -0.0005390484946097285,
+              -0.0015561260476066874,
+              -0.0004947973805218275,
+              -0.0031420331635898524
+            ],
+            "r2_mean": -0.0012036729016217328,
+            "r2_std": 0.0010646274327106957,
+            "rmse_fold_scores": [
+              2.7654466275970493,
+              2.755229624767292,
+              2.685065178678164,
+              2.787999602263836,
+              2.7620198382101937
+            ],
+            "rmse_mean": 2.7511521743033067,
+            "rmse_std": 0.03482610243512845
+          }
+        ],
+        "split_id": "c294b62250f13525d4b597225c1a56bf82576d3c46caaa6a3133fb093e53a1ea",
+        "training_rows": 12000
+      },
+      "B": {
+        "candidate_models": [
+          "mean",
+          "linear",
+          "ridge"
+        ],
+        "configuration_fingerprint": "c6b7add98646e6147ef9e591c318212360ea256ef6362aec138e8f4d71d3c862",
+        "cv_seed": 42,
+        "dataset_fingerprint": "5a928238df1744937910bf35169d3118742223a56fdc4e72a95949264b74d59d",
+        "experiment_name": "B",
+        "feature_columns": [
+          "screen_time_hrs",
+          "sleep_hrs"
+        ],
+        "fold_assignment": "shuffled KFold; preprocessing is fitted within each fold",
+        "folds": 5,
+        "provenance_id": "72fbd0b49c7b01a4d24608f5d6bfc7f6d4dc104c25d7fc5df50decedcf0967d4",
+        "records": [
+          {
+            "mae_fold_scores": [
+              1.0387236773636732,
+              1.0421924274408918,
+              1.0385316319105808,
+              1.0624519268098607,
+              1.0526451569399295
+            ],
+            "mae_mean": 1.0469089640929874,
+            "mae_std": 0.009315706411447877,
+            "model": "ridge",
+            "r2_fold_scores": [
+              0.776818005700997,
+              0.7729379381738615,
+              0.7631621333035319,
+              0.7752648114999033,
+              0.771450314654581
+            ],
+            "r2_mean": 0.7719266406665749,
+            "r2_std": 0.004756785360876254,
+            "rmse_fold_scores": [
+              1.3062691938343411,
+              1.3125415688647426,
+              1.305698054140013,
+              1.3213590070586794,
+              1.3183656933319772
+            ],
+            "rmse_mean": 1.3128467034459508,
+            "rmse_std": 0.006282968866070968
+          },
+          {
+            "mae_fold_scores": [
+              1.0387334545144313,
+              1.0422074128103795,
+              1.0385517952997223,
+              1.062452875579016,
+              1.0526587315723548
+            ],
+            "mae_mean": 1.0469208539551809,
+            "mae_std": 0.009310833636998812,
+            "model": "linear",
+            "r2_fold_scores": [
+              0.7768193627129897,
+              0.7729371256874095,
+              0.7631587697343919,
+              0.7752670262916789,
+              0.7714507327840141
+            ],
+            "r2_mean": 0.7719266034420968,
+            "r2_std": 0.004758571931039403,
+            "rmse_fold_scores": [
+              1.3062652225783675,
+              1.3125439171682853,
+              1.3057073258627938,
+              1.3213524959682463,
+              1.3183644873627998
+            ],
+            "rmse_mean": 1.3128466897880986,
+            "rmse_std": 0.006279693113514939
+          },
+          {
+            "mae_fold_scores": [
+              2.4170034088541668,
+              2.4002303767361113,
+              2.3464004583333335,
+              2.4289028784722224,
+              2.4002629444444445
+            ],
+            "mae_mean": 2.398560013368056,
+            "mae_std": 0.02823882989516117,
+            "model": "mean",
+            "r2_fold_scores": [
+              -0.0002863594217805687,
+              -0.0005390484946097285,
+              -0.0015561260476066874,
+              -0.0004947973805218275,
+              -0.0031420331635898524
+            ],
+            "r2_mean": -0.0012036729016217328,
+            "r2_std": 0.0010646274327106957,
+            "rmse_fold_scores": [
+              2.7654466275970493,
+              2.755229624767292,
+              2.685065178678164,
+              2.787999602263836,
+              2.7620198382101937
+            ],
+            "rmse_mean": 2.7511521743033067,
+            "rmse_std": 0.03482610243512845
+          }
+        ],
+        "split_id": "01d27ef9253c23894d7f4fc32a0f7e92c84c21500f4aab25133458a287d15a76",
+        "training_rows": 12000
+      }
+    },
+    "folds": 5,
+    "seed": 42,
+    "selection_metric": "MAE (lowest mean fold MAE across all configured candidates and both experiments)"
+  },
+  "dataset": {
+    "columns": [
+      "age",
+      "gender",
+      "screen_time_hrs",
+      "sleep_hrs",
+      "activity_min_day",
+      "stress_level",
+      "source"
+    ],
+    "description": "Synthetic Kaggle-derived handoff table; labels are not real-world or clinically validated.",
+    "path": "/home/bharath-kumar-m/Resilio---Smart-digital-well-being-app/research-data/resilio-ml-handoff/extracted/Resilio_ML_Dataset_Handoff/processed/kaggle_model_train_full.csv",
+    "rows": 15000,
+    "sha256": "5a928238df1744937910bf35169d3118742223a56fdc4e72a95949264b74d59d"
+  },
+  "frozen_selection": {
+    "configuration_fingerprint": "c6b7add98646e6147ef9e591c318212360ea256ef6362aec138e8f4d71d3c862",
+    "dataset_fingerprint": "5a928238df1744937910bf35169d3118742223a56fdc4e72a95949264b74d59d",
+    "experiment_name": "B",
+    "feature_columns": [
+      "screen_time_hrs",
+      "sleep_hrs"
+    ],
+    "feature_schema": [
+      {
+        "bounds": [
+          1.0,
+          10.0
+        ],
+        "categories": null,
+        "name": "screen_time_hrs",
+        "type": "numeric"
+      },
+      {
+        "bounds": [
+          4.0,
+          9.0
+        ],
+        "categories": null,
+        "name": "sleep_hrs",
+        "type": "numeric"
+      }
+    ],
+    "model_name": "ridge",
+    "preprocessing_identity": "column-transformer-v1:standard-scaler+onehot-ignore:reject-missing",
+    "provenance_id": "72fbd0b49c7b01a4d24608f5d6bfc7f6d4dc104c25d7fc5df50decedcf0967d4",
+    "selected_cv_metrics": {
+      "mae": 1.0469089640929874,
+      "r2": 0.7719266406665749,
+      "rmse": 1.3128467034459508
+    },
+    "selection_rule": "lowest mean cross-validation MAE",
+    "split_id": "01d27ef9253c23894d7f4fc32a0f7e92c84c21500f4aab25133458a287d15a76",
+    "target": "stress_level"
+  },
+  "record_type": "frozen_training_cv_selection",
+  "selection_identity_sha256": "a052c6e84802413d3c90272b8c967ed5b89d29a79d08fd60d90e249567e77f8f",
+  "selection_rationale": "B + Ridge had the lowest mean training-CV MAE across all six configured experiment/model pairs. Its MAE improvement over the mean baseline is large on this synthetic table, while its tiny lead over B + Linear is far below the fold-to-fold standard deviation; the exact lowest-MAE configured candidate was retained by the approved selection rule. Experiment B also uses the narrower approved input schema. This is not evidence of real-world or clinical predictive validity.",
+  "split": {
+    "holdout_rows": 3000,
+    "provenance_id": "72fbd0b49c7b01a4d24608f5d6bfc7f6d4dc104c25d7fc5df50decedcf0967d4",
+    "random_seed": 42,
+    "split_id": "01d27ef9253c23894d7f4fc32a0f7e92c84c21500f4aab25133458a287d15a76",
+    "test_size": 0.2,
+    "training_rows": 12000
+  },
+  "target": "stress_level",
+  "target_bounds": [
+    1.0,
+    10.0
+  ]
+}

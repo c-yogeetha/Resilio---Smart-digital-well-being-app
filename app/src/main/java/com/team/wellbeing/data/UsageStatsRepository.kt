@@ -4,21 +4,55 @@ import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
-import java.util.Calendar
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 data class ScreenTimeSnapshot(
     val hasUsageAccess: Boolean,
     val totalForegroundMillis: Long = 0L,
-    val appsWithUsage: Int = 0
+    val appsWithUsage: Int = 0,
+    val hasUsageData: Boolean = false
 )
 
+internal data class PackageUsage(
+    val packageName: String,
+    val totalTimeInForeground: Long
+)
+
+internal data class UsageDayWindow(
+    val date: LocalDate,
+    val startInclusiveMillis: Long,
+    val endExclusiveMillis: Long,
+    val isCompletedDay: Boolean
+)
+
+data class DailyUsageCollection(
+    val hasUsageAccess: Boolean,
+    val usageStatsServiceAvailable: Boolean,
+    val lookbackDays: Int,
+    val windowStartDateKey: String,
+    val todayDateKey: String,
+    val observations: List<DailyUsageSnapshot>,
+    val todayStatus: UsageCollectionStatus
+) {
+    val todayObservation: DailyUsageSnapshot?
+        get() = observations.firstOrNull { it.dateKey == todayDateKey }
+}
+
 /**
- * Reads Android's per-day foreground usage totals.
+ * Reads a bounded set of local calendar days through Android UsageStats.
+ *
+ * The default is the 14 completed days before today plus today's partial day,
+ * matching the baseline window. Empty results are unavailable, not zero; Android
+ * may also have incomplete or expired history without exposing that distinction.
  *
  * Resilio intentionally sums durations only. It does not retain package names
  * or an app-by-app usage history.
  */
 object UsageStatsRepository {
+    const val DEFAULT_HISTORICAL_LOOKBACK_DAYS = 14
+    const val MAX_HISTORICAL_LOOKBACK_DAYS = 14
 
     fun hasUsageAccess(context: Context): Boolean {
         val appOpsManager = context.getSystemService(AppOpsManager::class.java) ?: return false
@@ -29,33 +63,170 @@ object UsageStatsRepository {
         ) == AppOpsManager.MODE_ALLOWED
     }
 
-    fun getTodaySnapshot(context: Context): ScreenTimeSnapshot {
-        if (!hasUsageAccess(context)) {
-            return ScreenTimeSnapshot(hasUsageAccess = false)
+    fun collectRecentDailyUsage(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis(),
+        lookbackDays: Int = DEFAULT_HISTORICAL_LOOKBACK_DAYS
+    ): DailyUsageCollection {
+        require(lookbackDays in 0..MAX_HISTORICAL_LOOKBACK_DAYS) {
+            "lookbackDays must be between 0 and $MAX_HISTORICAL_LOOKBACK_DAYS"
+        }
+        val zoneId = ZoneId.systemDefault()
+        val accessGranted = hasUsageAccess(context)
+        if (!accessGranted) {
+            return collectDailyUsage(
+                nowMillis = nowMillis,
+                lookbackDays = lookbackDays,
+                zoneId = zoneId,
+                packageName = context.packageName,
+                hasUsageAccess = false,
+                usageStatsServiceAvailable = false
+            ) { _, _ -> emptyList() }
         }
 
         val usageStatsManager =
             context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-                ?: return ScreenTimeSnapshot(hasUsageAccess = true)
+        if (usageStatsManager == null) {
+            return collectDailyUsage(
+                nowMillis = nowMillis,
+                lookbackDays = lookbackDays,
+                zoneId = zoneId,
+                packageName = context.packageName,
+                hasUsageAccess = true,
+                usageStatsServiceAvailable = false
+            ) { _, _ -> emptyList() }
+        }
 
-        val now = System.currentTimeMillis()
-        val startOfDay = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-
-        val appUsage = usageStatsManager
-            .queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfDay, now)
-            .orEmpty()
-            .filter { it.packageName != context.packageName && it.totalTimeInForeground > 0L }
-
-        return ScreenTimeSnapshot(
+        return collectDailyUsage(
+            nowMillis = nowMillis,
+            lookbackDays = lookbackDays,
+            zoneId = zoneId,
+            packageName = context.packageName,
             hasUsageAccess = true,
-            totalForegroundMillis = appUsage.sumOf { it.totalTimeInForeground },
-            appsWithUsage = appUsage.map { it.packageName }.distinct().size
+            usageStatsServiceAvailable = true
+        ) { startMillis, endMillis ->
+            usageStatsManager
+                .queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startMillis, endMillis)
+                .orEmpty()
+                .map { PackageUsage(it.packageName, it.totalTimeInForeground) }
+        }
+    }
+
+    fun getTodaySnapshot(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis()
+    ): ScreenTimeSnapshot {
+        val collection = collectRecentDailyUsage(
+            context = context,
+            nowMillis = nowMillis,
+            lookbackDays = 0
         )
+        val today = collection.todayObservation
+        return ScreenTimeSnapshot(
+            hasUsageAccess = collection.hasUsageAccess,
+            totalForegroundMillis = today?.totalForegroundMillis ?: 0L,
+            appsWithUsage = today?.appsWithUsage ?: 0,
+            hasUsageData = today != null
+        )
+    }
+
+    internal fun collectDailyUsage(
+        nowMillis: Long,
+        lookbackDays: Int,
+        zoneId: ZoneId,
+        packageName: String,
+        hasUsageAccess: Boolean,
+        usageStatsServiceAvailable: Boolean,
+        queryUsage: (startInclusiveMillis: Long, endExclusiveMillis: Long) -> List<PackageUsage>
+    ): DailyUsageCollection {
+        require(lookbackDays in 0..MAX_HISTORICAL_LOOKBACK_DAYS) {
+            "lookbackDays must be between 0 and $MAX_HISTORICAL_LOOKBACK_DAYS"
+        }
+        val windows = buildDayWindows(nowMillis, lookbackDays, zoneId)
+        val observations = if (hasUsageAccess && usageStatsServiceAvailable) {
+            windows.mapNotNull { window ->
+                if (window.endExclusiveMillis <= window.startInclusiveMillis) return@mapNotNull null
+                val appUsage = queryUsage(window.startInclusiveMillis, window.endExclusiveMillis)
+                    .filter { it.packageName != packageName && it.totalTimeInForeground > 0L }
+                if (appUsage.isEmpty()) {
+                    null
+                } else {
+                    DailyUsageSnapshot(
+                        dateKey = window.date.toString(),
+                        totalForegroundMillis = appUsage.sumOf { it.totalTimeInForeground },
+                        appsWithUsage = appUsage.map { it.packageName }.distinct().size,
+                        sampledAtMillis = nowMillis,
+                        observationStatus = if (window.isCompletedDay) {
+                            UsageObservationStatus.COMPLETE
+                        } else {
+                            UsageObservationStatus.PARTIAL
+                        }
+                    )
+                }
+            }
+        } else {
+            emptyList()
+        }
+
+        val todayDateKey = windows.last().date.toString()
+        val todayStatus = when (observations.firstOrNull { it.dateKey == todayDateKey }?.observationStatus) {
+            UsageObservationStatus.COMPLETE -> UsageCollectionStatus.COMPLETE
+            UsageObservationStatus.PARTIAL -> UsageCollectionStatus.PARTIAL
+            UsageObservationStatus.LEGACY_UNVERIFIED, null -> UsageCollectionStatus.UNAVAILABLE
+        }
+        return DailyUsageCollection(
+            hasUsageAccess = hasUsageAccess,
+            usageStatsServiceAvailable = usageStatsServiceAvailable,
+            lookbackDays = lookbackDays,
+            windowStartDateKey = windows.first().date.toString(),
+            todayDateKey = todayDateKey,
+            observations = observations,
+            todayStatus = todayStatus
+        )
+    }
+
+    internal fun summarizeCoverage(
+        today: LocalDate,
+        collection: DailyUsageCollection,
+        completeObservationDateKeys: Set<String>
+    ): UsageCoverageSummary {
+        val startDate = today.minusDays(collection.lookbackDays.toLong())
+        val expectedDateKeys = (1..collection.lookbackDays)
+            .map { daysBeforeToday -> today.minusDays(daysBeforeToday.toLong()).toString() }
+        val observedDateKeys = expectedDateKeys.filter { it in completeObservationDateKeys }
+        val missingDateKeys = expectedDateKeys.filterNot { it in completeObservationDateKeys }
+        return UsageCoverageSummary(
+            windowStartDateKey = startDate.toString(),
+            todayDateKey = today.toString(),
+            expectedCompletedDays = expectedDateKeys.size,
+            observedCompletedDays = observedDateKeys.size,
+            missingDateKeys = missingDateKeys,
+            hasUsageAccess = collection.hasUsageAccess,
+            usageStatsServiceAvailable = collection.usageStatsServiceAvailable,
+            todayStatus = collection.todayStatus
+        )
+    }
+
+    internal fun buildDayWindows(
+        nowMillis: Long,
+        lookbackDays: Int,
+        zoneId: ZoneId
+    ): List<UsageDayWindow> {
+        require(lookbackDays in 0..MAX_HISTORICAL_LOOKBACK_DAYS) {
+            "lookbackDays must be between 0 and $MAX_HISTORICAL_LOOKBACK_DAYS"
+        }
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+        return (lookbackDays downTo 0).map { daysBeforeToday ->
+            val date = today.minusDays(daysBeforeToday.toLong())
+            val start = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+            val nextDayStart = date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+            UsageDayWindow(
+                date = date,
+                startInclusiveMillis = start,
+                endExclusiveMillis = if (date == today) nowMillis.coerceAtMost(nextDayStart) else nextDayStart,
+                isCompletedDay = date < today
+            )
+        }
     }
 
     fun formatDuration(milliseconds: Long): String {

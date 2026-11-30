@@ -20,12 +20,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 import java.util.Locale
+import com.team.wellbeing.baseline.BaselineObservation
+import com.team.wellbeing.baseline.BaselinePolicy
+import com.team.wellbeing.baseline.PersonalBaselineAnalysis
+import com.team.wellbeing.baseline.PersonalBaselineEngine
 import com.team.wellbeing.data.DailyCheckIn
-import com.team.wellbeing.data.DailyUsageSnapshot
 import com.team.wellbeing.data.ResilioDatabase
 import com.team.wellbeing.data.ScreenTimeSnapshot
 import com.team.wellbeing.data.UsageStatsRepository
+import com.team.wellbeing.data.UsageCoverageSummary
+import com.team.wellbeing.data.UsageObservationStatus
 import com.team.wellbeing.data.WellbeingAnalyzer
 import com.team.wellbeing.data.WellbeingInsights
 import com.team.wellbeing.data.formatSleepDuration
@@ -40,6 +46,8 @@ private data class DashboardRefreshState(
     val checkIn: DailyCheckIn?,
     val usage: ScreenTimeSnapshot,
     val insights: WellbeingInsights,
+    val baseline: PersonalBaselineAnalysis,
+    val usageCoverage: UsageCoverageSummary,
     val completedHabitIds: Set<String>
 )
 
@@ -48,7 +56,9 @@ fun DashboardScreen() {
     val context = LocalContext.current
     val database = remember { ResilioDatabase(context.applicationContext) }
     val coroutineScope = rememberCoroutineScope()
-    val todayKey = remember { localDateKey() }
+    var todayKey by remember { mutableStateOf(localDateKey()) }
+    val comparisonDate = remember(todayKey) { LocalDate.parse(todayKey) }
+    val baselinePolicy = remember { BaselinePolicy() }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showCheckIn by remember { mutableStateOf(false) }
@@ -62,35 +72,94 @@ fun DashboardScreen() {
         mutableStateOf(ScreenTimeSnapshot(hasUsageAccess = false))
     }
     var insights by remember { mutableStateOf(WellbeingInsights.empty()) }
+    var usageCoverage by remember { mutableStateOf<UsageCoverageSummary?>(null) }
+    var baseline by remember(comparisonDate) {
+        mutableStateOf(
+            PersonalBaselineEngine.analyze(
+                historicalObservations = emptyList(),
+                currentObservation = BaselineObservation(comparisonDate),
+                policy = baselinePolicy
+            )
+        )
+    }
     var completedHabitIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     fun refreshDashboard() {
+        val refreshTimeMillis = System.currentTimeMillis()
+        val refreshDateKey = localDateKey(refreshTimeMillis)
+        val refreshDate = LocalDate.parse(refreshDateKey)
+        todayKey = refreshDateKey
         coroutineScope.launch {
             val refreshed = withContext(Dispatchers.IO) {
-                val usage = UsageStatsRepository.getTodaySnapshot(context.applicationContext)
-                if (usage.hasUsageAccess) {
-                    database.saveUsageSnapshot(
-                        DailyUsageSnapshot(
-                            dateKey = todayKey,
-                            totalForegroundMillis = usage.totalForegroundMillis,
-                            appsWithUsage = usage.appsWithUsage,
-                            sampledAtMillis = System.currentTimeMillis()
-                        )
+                val usageCollection = UsageStatsRepository.collectRecentDailyUsage(
+                    context = context.applicationContext,
+                    nowMillis = refreshTimeMillis,
+                    lookbackDays = baselinePolicy.windowDays
+                )
+                usageCollection.observations.forEach(database::saveUsageSnapshot)
+                val todayUsage = usageCollection.todayObservation
+                val usage = ScreenTimeSnapshot(
+                    hasUsageAccess = usageCollection.hasUsageAccess,
+                    totalForegroundMillis = todayUsage?.totalForegroundMillis ?: 0L,
+                    appsWithUsage = todayUsage?.appsWithUsage ?: 0,
+                    hasUsageData = todayUsage != null
+                )
+
+                val policy = baselinePolicy
+                val historyStart = refreshDate.minusDays(policy.windowDays.toLong()).toString()
+                val history = database.getRecentWellbeingRecords(
+                    sinceDateKey = historyStart,
+                    limit = policy.windowDays + 1,
+                    untilDateKeyExclusive = refreshDate.plusDays(1).toString()
+                )
+                val checkIn = database.getCheckIn(refreshDateKey)
+                val baselineObservations = history.map { record ->
+                    BaselineObservation(
+                        date = LocalDate.parse(record.dateKey),
+                        screenTimeMillis = record.screenTimeMillis.takeIf {
+                            record.usageObservationStatus == UsageObservationStatus.COMPLETE
+                        },
+                        sleepMinutes = record.sleepMinutes,
+                        sleepQuality = record.sleepQuality,
+                        stressLevel = record.stressLevel
                     )
                 }
-
-                val historyStart = localDateKey(System.currentTimeMillis() - 13L * 24L * 60L * 60L * 1000L)
-                val history = database.getRecentWellbeingRecords(historyStart)
+                val currentObservation = BaselineObservation(
+                    date = refreshDate,
+                    screenTimeMillis = todayUsage
+                        ?.takeIf { it.observationStatus == UsageObservationStatus.COMPLETE }
+                        ?.totalForegroundMillis,
+                    sleepMinutes = checkIn?.sleepMinutes,
+                    sleepQuality = checkIn?.sleepQuality,
+                    stressLevel = checkIn?.stressLevel
+                )
+                val usageCoverage = UsageStatsRepository.summarizeCoverage(
+                    today = refreshDate,
+                    collection = usageCollection,
+                    completeObservationDateKeys = history
+                        .filter { it.usageObservationStatus == UsageObservationStatus.COMPLETE }
+                        .map { it.dateKey }
+                        .toSet()
+                )
                 DashboardRefreshState(
-                    checkIn = database.getCheckIn(todayKey),
+                    checkIn = checkIn,
                     usage = usage,
                     insights = WellbeingAnalyzer.analyze(history),
-                    completedHabitIds = database.getCompletedHabitIds(todayKey)
+                    baseline = PersonalBaselineEngine.analyze(
+                        historicalObservations = baselineObservations,
+                        currentObservation = currentObservation,
+                        policy = policy
+                    ),
+                    usageCoverage = usageCoverage,
+                    completedHabitIds = database.getCompletedHabitIds(refreshDateKey)
                 )
             }
+            if (todayKey != refreshDateKey) return@launch
             todayCheckIn = refreshed.checkIn
             screenTime = refreshed.usage
             insights = refreshed.insights
+            baseline = refreshed.baseline
+            usageCoverage = refreshed.usageCoverage
             completedHabitIds = refreshed.completedHabitIds
         }
     }
@@ -129,7 +198,7 @@ fun DashboardScreen() {
         }
     ) { innerPadding ->
         when (selectedTab) {
-            1 -> InsightsScreen(insights, Modifier.padding(innerPadding))
+            1 -> InsightsScreen(insights, baseline, usageCoverage, Modifier.padding(innerPadding))
             2 -> HabitsScreen(
                 insights = insights,
                 completedHabitIds = completedHabitIds,
@@ -263,19 +332,23 @@ fun DashboardScreen() {
                 ) {
                     MetricCard(
                         title = "Screen time",
-                        value = if (screenTime.hasUsageAccess) {
+                        value = if (!screenTime.hasUsageAccess) {
+                            "Connect"
+                        } else if (screenTime.hasUsageData) {
                             UsageStatsRepository.formatDuration(screenTime.totalForegroundMillis)
                         } else {
-                            "Connect"
+                            "Unavailable"
                         },
-                        detail = if (screenTime.hasUsageAccess) {
+                        detail = if (!screenTime.hasUsageAccess) {
+                            "Tap to enable Usage Access"
+                        } else if (screenTime.hasUsageData) {
                             if (screenTime.appsWithUsage > 0) {
                                 "Across ${screenTime.appsWithUsage} apps today"
                             } else {
-                                "No usage recorded yet"
+                                "Usage data available today"
                             }
                         } else {
-                            "Tap to enable Usage Access"
+                            "No reliable observation; not treated as zero"
                         },
                         icon = "◷",
                         modifier = Modifier.fillMaxWidth()

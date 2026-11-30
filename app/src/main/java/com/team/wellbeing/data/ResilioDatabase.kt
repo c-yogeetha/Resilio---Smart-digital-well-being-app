@@ -25,6 +25,11 @@ class ResilioDatabase(context: Context) :
         if (oldVersion < 3) {
             createHabitCompletionsTable(db)
         }
+        if (oldVersion in 2 until 4) {
+            db.execSQL(
+                "ALTER TABLE $TABLE_DAILY_USAGE ADD COLUMN $COLUMN_USAGE_STATUS TEXT NOT NULL DEFAULT '${UsageObservationStatus.LEGACY_UNVERIFIED.name}'"
+            )
+        }
     }
 
     private fun createCheckInsTable(db: SQLiteDatabase) {
@@ -48,7 +53,8 @@ class ResilioDatabase(context: Context) :
                 $COLUMN_DATE_KEY TEXT PRIMARY KEY NOT NULL,
                 $COLUMN_SCREEN_TIME_MILLIS INTEGER NOT NULL,
                 $COLUMN_APPS_WITH_USAGE INTEGER NOT NULL,
-                $COLUMN_SAMPLED_AT INTEGER NOT NULL
+                $COLUMN_SAMPLED_AT INTEGER NOT NULL,
+                $COLUMN_USAGE_STATUS TEXT NOT NULL DEFAULT '${UsageObservationStatus.LEGACY_UNVERIFIED.name}'
             )
             """.trimIndent()
         )
@@ -152,11 +158,18 @@ class ResilioDatabase(context: Context) :
         }
 
     fun saveUsageSnapshot(snapshot: DailyUsageSnapshot) {
+        require(snapshot.totalForegroundMillis > 0L) {
+            "Only positive, observed usage totals can be persisted"
+        }
+        require(snapshot.appsWithUsage > 0) {
+            "Only usage snapshots with observed apps can be persisted"
+        }
         val values = ContentValues().apply {
             put(COLUMN_DATE_KEY, snapshot.dateKey)
-            put(COLUMN_SCREEN_TIME_MILLIS, snapshot.totalForegroundMillis.coerceAtLeast(0L))
-            put(COLUMN_APPS_WITH_USAGE, snapshot.appsWithUsage.coerceAtLeast(0))
+            put(COLUMN_SCREEN_TIME_MILLIS, snapshot.totalForegroundMillis)
+            put(COLUMN_APPS_WITH_USAGE, snapshot.appsWithUsage)
             put(COLUMN_SAMPLED_AT, snapshot.sampledAtMillis)
+            put(COLUMN_USAGE_STATUS, snapshot.observationStatus.name)
         }
         writableDatabase.insertWithOnConflict(
             TABLE_DAILY_USAGE,
@@ -168,12 +181,19 @@ class ResilioDatabase(context: Context) :
 
     fun getRecentWellbeingRecords(
         sinceDateKey: String,
-        limit: Int = 14
+        limit: Int = 14,
+        untilDateKeyExclusive: String? = null
     ): List<DailyWellbeingRecord> {
+        val upperBoundClause = if (untilDateKeyExclusive == null) {
+            ""
+        } else {
+            "AND dates.$COLUMN_DATE_KEY < ?"
+        }
         val sql = """
             SELECT
                 dates.$COLUMN_DATE_KEY AS date_key,
                 usage.$COLUMN_SCREEN_TIME_MILLIS AS screen_time_millis,
+                usage.$COLUMN_USAGE_STATUS AS usage_status,
                 checkins.$COLUMN_STRESS AS stress_level,
                 checkins.$COLUMN_SLEEP_MINUTES AS sleep_minutes,
                 checkins.$COLUMN_SLEEP_QUALITY AS sleep_quality
@@ -187,17 +207,28 @@ class ResilioDatabase(context: Context) :
             LEFT JOIN $TABLE_CHECK_INS AS checkins
                 ON checkins.$COLUMN_DATE_KEY = dates.$COLUMN_DATE_KEY
             WHERE dates.$COLUMN_DATE_KEY >= ?
+                $upperBoundClause
             ORDER BY dates.$COLUMN_DATE_KEY DESC
             LIMIT ?
         """.trimIndent()
 
+        val selectionArgs = if (untilDateKeyExclusive == null) {
+            arrayOf(sinceDateKey, limit.coerceIn(1, 60).toString())
+        } else {
+            arrayOf(
+                sinceDateKey,
+                untilDateKeyExclusive,
+                limit.coerceIn(1, 60).toString()
+            )
+        }
         return readableDatabase.rawQuery(
             sql,
-            arrayOf(sinceDateKey, limit.coerceIn(1, 60).toString())
+            selectionArgs
         ).use { cursor ->
             buildList {
                 val dateIndex = cursor.getColumnIndexOrThrow("date_key")
                 val screenTimeIndex = cursor.getColumnIndexOrThrow("screen_time_millis")
+                val usageStatusIndex = cursor.getColumnIndexOrThrow("usage_status")
                 val stressIndex = cursor.getColumnIndexOrThrow("stress_level")
                 val sleepIndex = cursor.getColumnIndexOrThrow("sleep_minutes")
                 val qualityIndex = cursor.getColumnIndexOrThrow("sleep_quality")
@@ -209,7 +240,12 @@ class ResilioDatabase(context: Context) :
                             screenTimeMillis = if (cursor.isNull(screenTimeIndex)) null else cursor.getLong(screenTimeIndex),
                             stressLevel = if (cursor.isNull(stressIndex)) null else cursor.getInt(stressIndex),
                             sleepMinutes = if (cursor.isNull(sleepIndex)) null else cursor.getInt(sleepIndex),
-                            sleepQuality = if (cursor.isNull(qualityIndex)) null else cursor.getInt(qualityIndex)
+                            sleepQuality = if (cursor.isNull(qualityIndex)) null else cursor.getInt(qualityIndex),
+                            usageObservationStatus = if (cursor.isNull(usageStatusIndex)) {
+                                null
+                            } else {
+                                UsageObservationStatus.valueOf(cursor.getString(usageStatusIndex))
+                            }
                         )
                     )
                 }
@@ -219,7 +255,7 @@ class ResilioDatabase(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "resilio_local.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
 
         private const val TABLE_CHECK_INS = "daily_check_ins"
         private const val TABLE_DAILY_USAGE = "daily_usage"
@@ -234,6 +270,7 @@ class ResilioDatabase(context: Context) :
         private const val COLUMN_SCREEN_TIME_MILLIS = "screen_time_millis"
         private const val COLUMN_APPS_WITH_USAGE = "apps_with_usage"
         private const val COLUMN_SAMPLED_AT = "sampled_at_millis"
+        private const val COLUMN_USAGE_STATUS = "observation_status"
         private const val COLUMN_HABIT_ID = "habit_id"
         private const val COLUMN_HABIT_COMPLETED_AT = "completed_at_millis"
     }
