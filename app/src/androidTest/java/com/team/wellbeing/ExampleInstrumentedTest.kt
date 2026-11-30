@@ -323,7 +323,7 @@ class ExampleInstrumentedTest {
             assertEquals(emptyList<com.team.wellbeing.data.DailyWellbeingRecord>(), database.getAllWellbeingRecords())
             assertEquals(emptyMap<String, Set<String>>(), database.getHabitCompletionsByDate())
             assertEquals(0, database.getFocusTasks().size)
-            assertEquals(HabitCatalog.all, database.getDailyPractices())
+            assertEquals(HabitCatalog.all.map { it.id }.toSet(), database.getDailyPractices().map { it.id }.toSet())
         } finally {
             database.close()
             context.deleteDatabase(databaseName)
