@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import java.time.LocalDate
+import com.team.wellbeing.ai.WellbeingAdvisor
+import com.team.wellbeing.ai.WellbeingAdvisorResult
 import com.team.wellbeing.baseline.BaselineObservation
 import com.team.wellbeing.baseline.BaselinePolicy
 import com.team.wellbeing.baseline.PersonalBaselineAnalysis
@@ -45,6 +47,7 @@ import com.team.wellbeing.data.FocusTask
 import com.team.wellbeing.data.HabitCatalog
 import com.team.wellbeing.data.HabitDefinition
 import com.team.wellbeing.data.DailyCheckIn
+import com.team.wellbeing.data.PhoneUsePurpose
 import com.team.wellbeing.data.DailyUsageSnapshot
 import com.team.wellbeing.data.FocusSessionTimer
 import com.team.wellbeing.data.ResilioDatabase
@@ -68,6 +71,7 @@ private data class DashboardRefreshState(
     val insights: WellbeingInsights,
     val baseline: PersonalBaselineAnalysis,
     val usageCoverage: UsageCoverageSummary,
+    val aiAdvisor: WellbeingAdvisorResult,
     val completedHabitIds: Set<String>
 )
 
@@ -97,11 +101,15 @@ fun DashboardScreen(
     var stress by remember { mutableFloatStateOf(5f) }
     var sleepHours by remember { mutableFloatStateOf(7.5f) }
     var sleepQuality by remember { mutableIntStateOf(3) }
+    var includeLateNightEstimate by remember { mutableStateOf(false) }
+    var lateNightPhoneMinutes by remember { mutableFloatStateOf(0f) }
+    var mainPhonePurpose by remember { mutableStateOf(PhoneUsePurpose.UNKNOWN) }
     var todayCheckIn by remember { mutableStateOf<DailyCheckIn?>(null) }
     var screenTime by remember {
         mutableStateOf(ScreenTimeSnapshot(hasUsageAccess = false))
     }
     var insights by remember { mutableStateOf(WellbeingInsights.empty()) }
+    var aiAdvisor by remember { mutableStateOf(WellbeingAdvisor.evaluate(null)) }
     var usageCoverage by remember { mutableStateOf<UsageCoverageSummary?>(null) }
     var baseline by remember(comparisonDate) {
         mutableStateOf(PersonalBaselineEngine.analyze(emptyList(), BaselineObservation(comparisonDate), baselinePolicy))
@@ -170,6 +178,7 @@ fun DashboardScreen(
                         insights = WellbeingAnalyzer.analyze(history),
                         baseline = PersonalBaselineEngine.analyze(baselineHistory, current, baselinePolicy),
                         usageCoverage = coverage,
+                        aiAdvisor = WellbeingAdvisor.evaluate(history.firstOrNull()),
                         completedHabitIds = database.getCompletedHabitIds(refreshDateKey)
                     )
                 }
@@ -179,6 +188,7 @@ fun DashboardScreen(
                 insights = refreshed.insights
                 baseline = refreshed.baseline
                 usageCoverage = refreshed.usageCoverage
+                aiAdvisor = refreshed.aiAdvisor
                 completedHabitIds = refreshed.completedHabitIds
             } finally {
                 isRefreshing = false
@@ -317,7 +327,7 @@ fun DashboardScreen(
         }
     ) { innerPadding ->
         when (selectedTab) {
-            1 -> InsightsScreen(insights, baseline, usageCoverage, Modifier.padding(innerPadding))
+            1 -> InsightsScreen(insights, baseline, usageCoverage, aiAdvisor, Modifier.padding(innerPadding))
             2 -> HabitsScreen(
                 insights = insights, habits = habitDefinitions, completedHabitIds = completedHabitIds,
                 focusTasks = focusTasks,
@@ -442,6 +452,9 @@ fun DashboardScreen(
                             stress = (todayCheckIn?.stressLevel ?: 5).toFloat()
                             sleepHours = (todayCheckIn?.sleepMinutes ?: 450) / 60f
                             sleepQuality = todayCheckIn?.sleepQuality ?: 3
+                            includeLateNightEstimate = todayCheckIn?.lateNightPhoneMinutes != null
+                            lateNightPhoneMinutes = (todayCheckIn?.lateNightPhoneMinutes ?: 0).toFloat()
+                            mainPhonePurpose = todayCheckIn?.mainPhonePurpose ?: PhoneUsePurpose.UNKNOWN
                             showCheckIn = true
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -648,7 +661,7 @@ fun DashboardScreen(
                 Text("Daily check-in", color = ResilioWhite, fontWeight = FontWeight.Bold)
             },
             text = {
-                Column {
+                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
                     Text("How would you rate your stress today?", color = ResilioMuted, fontSize = 13.sp)
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -695,6 +708,48 @@ fun DashboardScreen(
                         }
                     }
                     Text("1 = poor · 5 = great", color = ResilioMuted, fontSize = 10.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Main purpose of phone use today (optional)", color = ResilioMuted, fontSize = 13.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            PhoneUsePurpose.STUDY to "Study",
+                            PhoneUsePurpose.MIXED to "Mixed",
+                            PhoneUsePurpose.LEISURE to "Leisure"
+                        ).forEach { (purpose, label) ->
+                            FilterChip(
+                                selected = mainPhonePurpose == purpose,
+                                onClick = { mainPhonePurpose = if (mainPhonePurpose == purpose) PhoneUsePurpose.UNKNOWN else purpose },
+                                label = { Text(label, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = includeLateNightEstimate,
+                            onCheckedChange = { includeLateNightEstimate = it }
+                        )
+                        Text("Add an estimate of phone use after 10 pm before bed", color = ResilioMuted, fontSize = 11.sp)
+                    }
+                    if (includeLateNightEstimate) {
+                        Text(
+                            "${lateNightPhoneMinutes.roundToInt()} minutes (your estimate)",
+                            color = ResilioLavender,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Slider(
+                            value = lateNightPhoneMinutes,
+                            onValueChange = { lateNightPhoneMinutes = it },
+                            valueRange = 0f..180f,
+                            steps = 35
+                        )
+                        Text("Optional self-report; Resilio does not measure late-night use automatically.", color = ResilioMuted, fontSize = 10.sp)
+                    }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "These are your own reports, not a diagnosis or automatically detected sleep data.",
@@ -719,7 +774,9 @@ fun DashboardScreen(
                             stressLevel = stress.roundToInt().coerceIn(1, 10),
                             sleepMinutes = (sleepHours * 60f).roundToInt().coerceIn(0, 720),
                             sleepQuality = sleepQuality.coerceIn(1, 5),
-                            updatedAtMillis = System.currentTimeMillis()
+                            updatedAtMillis = System.currentTimeMillis(),
+                            lateNightPhoneMinutes = if (includeLateNightEstimate) lateNightPhoneMinutes.roundToInt().coerceIn(0, 180) else null,
+                            mainPhonePurpose = mainPhonePurpose
                         )
                         coroutineScope.launch {
                             try {

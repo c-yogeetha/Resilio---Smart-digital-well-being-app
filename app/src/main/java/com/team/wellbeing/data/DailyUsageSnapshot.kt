@@ -31,7 +31,9 @@ data class DailyWellbeingRecord(
     val stressLevel: Int?,
     val sleepMinutes: Int?,
     val sleepQuality: Int?,
-    val usageObservationStatus: UsageObservationStatus? = null
+    val usageObservationStatus: UsageObservationStatus? = null,
+    val lateNightPhoneMinutes: Int? = null,
+    val mainPhonePurpose: PhoneUsePurpose = PhoneUsePurpose.UNKNOWN
 )
 
 data class UsageCoverageSummary(

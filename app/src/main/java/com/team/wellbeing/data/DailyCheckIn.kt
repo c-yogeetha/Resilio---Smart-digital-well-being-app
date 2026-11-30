@@ -4,16 +4,22 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Main self-reported purpose of phone use for the day. */
+enum class PhoneUsePurpose { STUDY, MIXED, LEISURE, UNKNOWN }
+
 /**
  * One self-reported check-in per local calendar day.
- * Sleep is manually entered; it is not inferred from phone activity.
+ * Sleep and stress are manual reports. Late-night use is an optional estimate,
+ * not a measurement collected by Android.
  */
 data class DailyCheckIn(
     val dateKey: String,
     val stressLevel: Int,
     val sleepMinutes: Int,
     val sleepQuality: Int,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    val lateNightPhoneMinutes: Int? = null,
+    val mainPhonePurpose: PhoneUsePurpose = PhoneUsePurpose.UNKNOWN
 )
 
 fun localDateKey(timeMillis: Long = System.currentTimeMillis()): String =

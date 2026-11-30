@@ -38,6 +38,12 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 "ALTER TABLE $TABLE_DAILY_USAGE ADD COLUMN $COLUMN_USAGE_STATUS TEXT NOT NULL DEFAULT '${UsageObservationStatus.LEGACY_UNVERIFIED.name}'"
             )
         }
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE $TABLE_CHECK_INS ADD COLUMN $COLUMN_LATE_NIGHT_MINUTES INTEGER")
+            db.execSQL(
+                "ALTER TABLE $TABLE_CHECK_INS ADD COLUMN $COLUMN_MAIN_PHONE_PURPOSE TEXT NOT NULL DEFAULT '${PhoneUsePurpose.UNKNOWN.name}'"
+            )
+        }
     }
 
     private fun createCheckInsTable(db: SQLiteDatabase) {
@@ -48,7 +54,9 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 $COLUMN_STRESS INTEGER NOT NULL,
                 $COLUMN_SLEEP_MINUTES INTEGER NOT NULL,
                 $COLUMN_SLEEP_QUALITY INTEGER NOT NULL,
-                $COLUMN_UPDATED_AT INTEGER NOT NULL
+                $COLUMN_UPDATED_AT INTEGER NOT NULL,
+                $COLUMN_LATE_NIGHT_MINUTES INTEGER,
+                $COLUMN_MAIN_PHONE_PURPOSE TEXT NOT NULL DEFAULT '${PhoneUsePurpose.UNKNOWN.name}'
             )
             """.trimIndent()
         )
@@ -200,6 +208,9 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
             put(COLUMN_SLEEP_MINUTES, checkIn.sleepMinutes.coerceIn(0, 12 * 60))
             put(COLUMN_SLEEP_QUALITY, checkIn.sleepQuality.coerceIn(1, 5))
             put(COLUMN_UPDATED_AT, checkIn.updatedAtMillis)
+            if (checkIn.lateNightPhoneMinutes == null) putNull(COLUMN_LATE_NIGHT_MINUTES)
+            else put(COLUMN_LATE_NIGHT_MINUTES, checkIn.lateNightPhoneMinutes.coerceIn(0, 12 * 60))
+            put(COLUMN_MAIN_PHONE_PURPOSE, checkIn.mainPhonePurpose.name)
         }
         writableDatabase.insertWithOnConflict(
             TABLE_CHECK_INS,
@@ -217,7 +228,9 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 COLUMN_STRESS,
                 COLUMN_SLEEP_MINUTES,
                 COLUMN_SLEEP_QUALITY,
-                COLUMN_UPDATED_AT
+                COLUMN_UPDATED_AT,
+                COLUMN_LATE_NIGHT_MINUTES,
+                COLUMN_MAIN_PHONE_PURPOSE
             ),
             "$COLUMN_DATE_KEY = ?",
             arrayOf(dateKey),
@@ -232,7 +245,11 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 stressLevel = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_STRESS)),
                 sleepMinutes = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_SLEEP_MINUTES)),
                 sleepQuality = cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_SLEEP_QUALITY)),
-                updatedAtMillis = cursor.getLong(cursor.getColumnIndexOrThrow(COLUMN_UPDATED_AT))
+                updatedAtMillis = cursor.getLong(cursor.getColumnIndexOrThrow(COLUMN_UPDATED_AT)),
+                lateNightPhoneMinutes = cursor.getColumnIndexOrThrow(COLUMN_LATE_NIGHT_MINUTES)
+                    .let { index -> if (cursor.isNull(index)) null else cursor.getInt(index) },
+                mainPhonePurpose = cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_MAIN_PHONE_PURPOSE))
+                    .let { value -> runCatching { PhoneUsePurpose.valueOf(value) }.getOrDefault(PhoneUsePurpose.UNKNOWN) }
             )
         }
 
@@ -265,7 +282,9 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 usage.$COLUMN_USAGE_STATUS AS usage_status,
                 checkins.$COLUMN_STRESS AS stress_level,
                 checkins.$COLUMN_SLEEP_MINUTES AS sleep_minutes,
-                checkins.$COLUMN_SLEEP_QUALITY AS sleep_quality
+                checkins.$COLUMN_SLEEP_QUALITY AS sleep_quality,
+                checkins.$COLUMN_LATE_NIGHT_MINUTES AS late_night_phone_minutes,
+                checkins.$COLUMN_MAIN_PHONE_PURPOSE AS main_phone_purpose
             FROM (
                 SELECT $COLUMN_DATE_KEY FROM $TABLE_DAILY_USAGE
                 UNION
@@ -292,6 +311,8 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 val stress = cursor.getColumnIndexOrThrow("stress_level")
                 val sleep = cursor.getColumnIndexOrThrow("sleep_minutes")
                 val quality = cursor.getColumnIndexOrThrow("sleep_quality")
+                val lateNight = cursor.getColumnIndexOrThrow("late_night_phone_minutes")
+                val purpose = cursor.getColumnIndexOrThrow("main_phone_purpose")
                 while (cursor.moveToNext()) add(
                     DailyWellbeingRecord(
                         dateKey = cursor.getString(date),
@@ -299,7 +320,10 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                         stressLevel = if (cursor.isNull(stress)) null else cursor.getInt(stress),
                         sleepMinutes = if (cursor.isNull(sleep)) null else cursor.getInt(sleep),
                         sleepQuality = if (cursor.isNull(quality)) null else cursor.getInt(quality),
-                        usageObservationStatus = if (cursor.isNull(status)) null else UsageObservationStatus.valueOf(cursor.getString(status))
+                        usageObservationStatus = if (cursor.isNull(status)) null else UsageObservationStatus.valueOf(cursor.getString(status)),
+                        lateNightPhoneMinutes = if (cursor.isNull(lateNight)) null else cursor.getInt(lateNight),
+                        mainPhonePurpose = if (cursor.isNull(purpose)) PhoneUsePurpose.UNKNOWN else
+                            runCatching { PhoneUsePurpose.valueOf(cursor.getString(purpose)) }.getOrDefault(PhoneUsePurpose.UNKNOWN)
                     )
                 )
             }
@@ -315,7 +339,9 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 usage.$COLUMN_USAGE_STATUS AS usage_status,
                 checkins.$COLUMN_STRESS AS stress_level,
                 checkins.$COLUMN_SLEEP_MINUTES AS sleep_minutes,
-                checkins.$COLUMN_SLEEP_QUALITY AS sleep_quality
+                checkins.$COLUMN_SLEEP_QUALITY AS sleep_quality,
+                checkins.$COLUMN_LATE_NIGHT_MINUTES AS late_night_phone_minutes,
+                checkins.$COLUMN_MAIN_PHONE_PURPOSE AS main_phone_purpose
             FROM (
                 SELECT $COLUMN_DATE_KEY FROM $TABLE_DAILY_USAGE
                 UNION
@@ -338,6 +364,8 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 val stressIndex = cursor.getColumnIndexOrThrow("stress_level")
                 val sleepIndex = cursor.getColumnIndexOrThrow("sleep_minutes")
                 val qualityIndex = cursor.getColumnIndexOrThrow("sleep_quality")
+                val lateNightIndex = cursor.getColumnIndexOrThrow("late_night_phone_minutes")
+                val purposeIndex = cursor.getColumnIndexOrThrow("main_phone_purpose")
                 while (cursor.moveToNext()) {
                     add(
                         DailyWellbeingRecord(
@@ -346,7 +374,10 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                             stressLevel = if (cursor.isNull(stressIndex)) null else cursor.getInt(stressIndex),
                             sleepMinutes = if (cursor.isNull(sleepIndex)) null else cursor.getInt(sleepIndex),
                             sleepQuality = if (cursor.isNull(qualityIndex)) null else cursor.getInt(qualityIndex),
-                            usageObservationStatus = if (cursor.isNull(usageStatusIndex)) null else UsageObservationStatus.valueOf(cursor.getString(usageStatusIndex))
+                            usageObservationStatus = if (cursor.isNull(usageStatusIndex)) null else UsageObservationStatus.valueOf(cursor.getString(usageStatusIndex)),
+                            lateNightPhoneMinutes = if (cursor.isNull(lateNightIndex)) null else cursor.getInt(lateNightIndex),
+                            mainPhonePurpose = if (cursor.isNull(purposeIndex)) PhoneUsePurpose.UNKNOWN else
+                                runCatching { PhoneUsePurpose.valueOf(cursor.getString(purposeIndex)) }.getOrDefault(PhoneUsePurpose.UNKNOWN)
                         )
                     )
                 }
@@ -391,7 +422,7 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
 
     companion object {
         private const val DATABASE_NAME = "resilio_local.db"
-        private const val DATABASE_VERSION = 5
+        private const val DATABASE_VERSION = 6
 
         private const val TABLE_CHECK_INS = "daily_check_ins"
         private const val TABLE_DAILY_USAGE = "daily_usage"
@@ -404,6 +435,8 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
         private const val COLUMN_SLEEP_MINUTES = "sleep_minutes"
         private const val COLUMN_SLEEP_QUALITY = "sleep_quality"
         private const val COLUMN_UPDATED_AT = "updated_at_millis"
+        private const val COLUMN_LATE_NIGHT_MINUTES = "late_night_phone_minutes"
+        private const val COLUMN_MAIN_PHONE_PURPOSE = "main_phone_purpose"
 
         private const val COLUMN_SCREEN_TIME_MILLIS = "screen_time_millis"
         private const val COLUMN_APPS_WITH_USAGE = "apps_with_usage"

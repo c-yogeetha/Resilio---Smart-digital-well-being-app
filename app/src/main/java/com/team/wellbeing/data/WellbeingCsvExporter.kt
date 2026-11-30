@@ -16,6 +16,8 @@ object WellbeingCsvExporter {
                 "self_reported_stress_1_to_10",
                 "self_reported_sleep_minutes",
                 "self_reported_sleep_quality_1_to_5",
+                "self_reported_late_night_phone_minutes",
+                "self_reported_main_phone_purpose",
                 "completed_habit_ids"
             ).joinToString(",")
         )
@@ -27,6 +29,8 @@ object WellbeingCsvExporter {
                 record.stressLevel?.toString().orEmpty(),
                 record.sleepMinutes?.toString().orEmpty(),
                 record.sleepQuality?.toString().orEmpty(),
+                record.lateNightPhoneMinutes?.toString().orEmpty(),
+                record.mainPhonePurpose.takeIf { it != PhoneUsePurpose.UNKNOWN }?.name.orEmpty(),
                 completedHabitIdsByDate[record.dateKey]
                     .orEmpty()
                     .sorted()

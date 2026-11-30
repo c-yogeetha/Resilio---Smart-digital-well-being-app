@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import com.team.wellbeing.ai.Status as AdvisorStatus
+import com.team.wellbeing.ai.WellbeingAdvisorResult
 import com.team.wellbeing.baseline.BaselineComparisonStatus
 import com.team.wellbeing.baseline.BaselineMetric
 import com.team.wellbeing.baseline.PersonalBaselineAnalysis
@@ -59,6 +61,7 @@ internal fun InsightsScreen(
     insights: WellbeingInsights,
     baseline: PersonalBaselineAnalysis,
     usageCoverage: UsageCoverageSummary?,
+    aiAdvisor: WellbeingAdvisorResult,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -78,6 +81,9 @@ internal fun InsightsScreen(
             color = ResilioMuted,
             fontSize = 12.sp
         )
+
+        Spacer(Modifier.height(18.dp))
+        AiAdvisorCard(aiAdvisor)
 
         Spacer(Modifier.height(22.dp))
         Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
@@ -170,6 +176,74 @@ internal fun InsightsScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+
+@Composable
+private fun AiAdvisorCard(result: WellbeingAdvisorResult) {
+    val advice = result.advice
+    val recommendation = advice.recommendation
+    Surface(
+        modifier = Modifier.testTag("resilio-ai-advisor-card"),
+        color = ResilioPanelAlt,
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Text("RESILIO AI ADVISOR", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+            Spacer(Modifier.height(7.dp))
+            Text(
+                if (advice.status == AdvisorStatus.INSUFFICIENT_DATA) "More information needed" else "Your next step",
+                color = ResilioWhite,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                result.dateKey?.let { "Based on your latest saved record · ${formatDateLabel(it)}" }
+                    ?: "No saved record is available yet",
+                color = ResilioMuted,
+                fontSize = 10.sp
+            )
+            val usageContext = when (result.usageObservationStatus) {
+                com.team.wellbeing.data.UsageObservationStatus.PARTIAL -> "Today's screen-time total is still accumulating."
+                com.team.wellbeing.data.UsageObservationStatus.COMPLETE -> "Screen time is from a completed-day usage record."
+                com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED -> "Older unverified screen-time totals are excluded from this advice."
+                null -> "No verified screen-time total is available for this record."
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(usageContext, color = ResilioMuted, fontSize = 9.sp)
+            Spacer(Modifier.height(13.dp))
+            if (recommendation != null) {
+                Text(recommendation.action, color = ResilioWhite, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp)
+                Spacer(Modifier.height(8.dp))
+                Text(recommendation.explanation, color = ResilioMuted, fontSize = 11.sp, lineHeight = 17.sp)
+            }
+            if (advice.insights.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                advice.insights.forEach { insight ->
+                    Text("• $insight", color = ResilioLavender, fontSize = 11.sp, lineHeight = 17.sp)
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+            if (advice.missingInputs.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Not recorded: ${advice.missingInputs.joinToString()}. Add the optional check-in details and keep Usage Access enabled to give the advisor more context.",
+                    color = ResilioMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(advice.disclaimer, color = ResilioMuted, fontSize = 9.sp, lineHeight = 14.sp)
+            Text(
+                "Uses local, project-defined rules. It does not diagnose, prove causes or predict future stress.",
+                color = ResilioMuted,
+                fontSize = 9.sp,
+                lineHeight = 14.sp
+            )
+        }
     }
 }
 

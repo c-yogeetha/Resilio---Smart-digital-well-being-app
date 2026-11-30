@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.team.wellbeing.data.DailyCheckIn
 import com.team.wellbeing.data.DailyUsageSnapshot
+import com.team.wellbeing.data.PhoneUsePurpose
 import com.team.wellbeing.data.ResilioDatabase
 import com.team.wellbeing.data.UsageObservationStatus
 import java.io.File
@@ -58,7 +59,9 @@ class ExampleInstrumentedTest {
             stressLevel = 7,
             sleepMinutes = 405,
             sleepQuality = 4,
-            updatedAtMillis = System.currentTimeMillis()
+            updatedAtMillis = System.currentTimeMillis(),
+            lateNightPhoneMinutes = 75,
+            mainPhonePurpose = PhoneUsePurpose.LEISURE
         )
 
         try {
@@ -84,7 +87,9 @@ class ExampleInstrumentedTest {
                     stressLevel = 6,
                     sleepMinutes = 420,
                     sleepQuality = 3,
-                    updatedAtMillis = System.currentTimeMillis()
+                    updatedAtMillis = System.currentTimeMillis(),
+                    lateNightPhoneMinutes = 65,
+                    mainPhonePurpose = PhoneUsePurpose.STUDY
                 )
             )
             database.saveUsageSnapshot(
@@ -102,11 +107,59 @@ class ExampleInstrumentedTest {
             assertEquals(6, record.stressLevel)
             assertEquals(420, record.sleepMinutes)
             assertEquals(3, record.sleepQuality)
+            assertEquals(65, record.lateNightPhoneMinutes)
+            assertEquals(PhoneUsePurpose.STUDY, record.mainPhonePurpose)
         } finally {
             database.close()
         }
     }
 
+
+    @Test
+    fun databaseVersionFiveMigratesWithoutLosingCheckIns() {
+        val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(baseContext.cacheDir, "resilio-migration-${System.currentTimeMillis()}").apply { mkdirs() }
+        val databaseName = "resilio-v5.db"
+        val file = File(directory, databaseName)
+        val legacy = SQLiteDatabase.openOrCreateDatabase(file, null)
+        val dateKey = "2026-11-29"
+        try {
+            legacy.execSQL("""CREATE TABLE daily_check_ins (
+                date_key TEXT PRIMARY KEY NOT NULL,
+                stress_level INTEGER NOT NULL,
+                sleep_minutes INTEGER NOT NULL,
+                sleep_quality INTEGER NOT NULL,
+                updated_at_millis INTEGER NOT NULL
+            )""".trimIndent())
+            legacy.execSQL(
+                "INSERT INTO daily_check_ins VALUES (?, ?, ?, ?, ?)",
+                arrayOf<Any?>(dateKey, 6, 420, 4, 123456L)
+            )
+            legacy.version = 5
+        } finally {
+            legacy.close()
+        }
+
+        val migrated = ResilioDatabase(IsolatedDatabaseContext(baseContext, directory), databaseName)
+        try {
+            val existing = migrated.getCheckIn(dateKey)
+            assertNotNull(existing)
+            assertEquals(6, existing!!.stressLevel)
+            assertEquals(420, existing.sleepMinutes)
+            assertEquals(null, existing.lateNightPhoneMinutes)
+            assertEquals(PhoneUsePurpose.UNKNOWN, existing.mainPhonePurpose)
+
+            val updated = existing.copy(
+                lateNightPhoneMinutes = 90,
+                mainPhonePurpose = PhoneUsePurpose.MIXED
+            )
+            migrated.saveCheckIn(updated)
+            assertEquals(updated, migrated.getCheckIn(dateKey))
+        } finally {
+            migrated.close()
+            directory.deleteRecursively()
+        }
+    }
 
     @Test
     fun habitCompletionsAreSavedPerDayAndCanBeUndone() {
