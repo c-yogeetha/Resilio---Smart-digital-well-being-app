@@ -53,6 +53,13 @@ class FocusSessionCompletionUiTest {
                 setProgress(1f)
             }
 
+        // Prevent Android 13+ notification permission UI from stealing focus
+        // during this Compose UI test. The production flow is covered manually.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .uiAutomation.executeShellCommand(
+                "pm grant ${composeRule.activity.packageName} android.permission.POST_NOTIFICATIONS"
+            ).close()
+
         composeRule.onNodeWithTag("focus-session-toggle")
             .performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick) { onClick ->
