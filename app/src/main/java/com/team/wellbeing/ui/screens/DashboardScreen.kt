@@ -996,7 +996,10 @@ fun DashboardScreen(
                         showDeleteDataConfirmation = false
                         coroutineScope.launch {
                             try {
-                                focusTasks.forEach { task ->
+                                val tasksToCancel = withContext(Dispatchers.IO) {
+                                    database.getFocusTasks()
+                                }
+                                tasksToCancel.forEach { task ->
                                     FocusSessionNotifications.cancelTaskStart(context, task.id)
                                     FocusSessionNotifications.cancelTaskCompletion(context, task.id)
                                 }
