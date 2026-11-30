@@ -4,9 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -74,13 +72,16 @@ class FocusSessionCompletionUiTest {
             .performSemanticsAction(SemanticsActions.OnClick) { onClick ->
                 onClick()
             }
-        composeRule.onNodeWithTag("focus-session-toggle").assertTextContains("Pause")
+        // Starting a focus session returns to Home; its compact active-session card
+        // is shown there instead of leaving the full timer on the To-do screen.
+        composeRule.onNodeWithText("FOCUS SESSION IN PROGRESS").assertExists()
 
         // Advance the injected monotonic clock past the one-minute deadline.
         fakeElapsedRealtime.addAndGet(60_000L)
         composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodesWithText("Nice work. Your Focus Session habit has been marked complete for today.")
-                .fetchSemanticsNodes().isNotEmpty()
+            ResilioDatabase(context).use { database ->
+                "focused_session" in database.getCompletedHabitIds(todayKey)
+            }
         }
 
         // Verify the persisted result directly; the former standalone Habits tab no longer exists.
