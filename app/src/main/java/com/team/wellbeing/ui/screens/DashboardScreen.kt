@@ -307,9 +307,8 @@ fun DashboardScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        // Do not interrupt first launch with a permission dialog. Request notifications
+        // contextually when the user starts or schedules a focus session.
         LateNightReviewScheduler.scheduleNext(context)
         refreshDashboard()
         val saved = withContext(Dispatchers.IO) { database.getDailyPractices() to database.getFocusTasks() }
