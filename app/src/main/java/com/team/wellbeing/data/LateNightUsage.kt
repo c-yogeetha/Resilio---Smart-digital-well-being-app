@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.team.wellbeing.MainActivity
 import com.team.wellbeing.R
@@ -103,18 +104,18 @@ object LateNightUsageRepository {
         return Triple(endDate.toString(), start, end)
     }
 
-    fun collectPreviousNight(context: Context, nowMillis: Long = System.currentTimeMillis()): List<LateNightAppUsage> {
-        if (!UsageStatsRepository.hasUsageAccess(context)) return emptyList()
-        val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return emptyList()
+    fun collectPreviousNight(context: Context, nowMillis: Long = System.currentTimeMillis()): List<LateNightAppUsage>? {
+        if (!UsageStatsRepository.hasUsageAccess(context)) return null
+        val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
         val (dateKey, start, end) = previousNightWindow(nowMillis)
-        val queried = manager.queryEvents((start - 24L * 60L * 60L * 1000L).coerceAtLeast(0L), end)
+        val queried = try {
+            manager.queryEvents((start - 24L * 60L * 60L * 1000L).coerceAtLeast(0L), end)
+        } catch (_: SecurityException) { return null } ?: return null
         val events = mutableListOf<LateNightUsageEvent>()
-        if (queried != null) {
-            val event = UsageEvents.Event()
-            while (queried.hasNextEvent()) {
-                queried.getNextEvent(event)
-                events += LateNightUsageEvent(event.timeStamp, event.eventType, event.packageName.orEmpty(), event.className.orEmpty())
-            }
+        val event = UsageEvents.Event()
+        while (queried.hasNextEvent()) {
+            queried.getNextEvent(event)
+            events += LateNightUsageEvent(event.timeStamp, event.eventType, event.packageName.orEmpty(), event.className.orEmpty())
         }
         val durations = aggregateLateNightUsage(events, start, end, context.packageName)
         return durations.mapNotNull { (packageName, duration) ->
@@ -171,15 +172,21 @@ class LateNightReviewReceiver : BroadcastReceiver() {
                     if (UsageStatsRepository.hasUsageAccess(context)) {
                         val now = System.currentTimeMillis()
                         val rows = LateNightUsageRepository.collectPreviousNight(context, now)
-                        if (rows.isNotEmpty()) db.replaceLateNightUsage(rows)
-                        val dateKey = LateNightUsageRepository.previousNightWindow(now).first
-                        db.markLateNightWindowCollected(dateKey, now)
-                        val count = db.getLateNightUsage(dateKey).count { !it.isReviewed }
-                        LateNightReviewScheduler.notifyReviewAvailable(context, count)
+                        if (rows != null) {
+                            if (rows.isNotEmpty()) db.replaceLateNightUsage(rows)
+                            val dateKey = LateNightUsageRepository.previousNightWindow(now).first
+                            db.markLateNightWindowCollected(dateKey, now)
+                            val count = db.getLateNightUsage(dateKey).count { !it.isReviewed }
+                            LateNightReviewScheduler.notifyReviewAvailable(context, count)
+                        }
                     }
                 }
+            } catch (exception: Exception) {
+                Log.e("ResilioLateNight", "Unable to collect or notify the late-night usage review.", exception)
+            } finally {
                 LateNightReviewScheduler.scheduleNext(context)
-            } finally { pending.finish() }
+                pending.finish()
+            }
         }.start()
     }
 }

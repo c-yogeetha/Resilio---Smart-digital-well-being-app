@@ -155,8 +155,10 @@ fun DashboardScreen(
                     val expectedNightDateKey = LateNightUsageRepository.previousNightWindow(refreshTime).first
                     if (collection.hasUsageAccess && collection.usageStatsServiceAvailable && LocalTime.now().hour >= LateNightUsageRepository.REVIEW_HOUR) {
                         val nightRows = LateNightUsageRepository.collectPreviousNight(context.applicationContext, refreshTime)
-                        if (nightRows.isNotEmpty()) database.replaceLateNightUsage(nightRows)
-                        database.markLateNightWindowCollected(expectedNightDateKey, refreshTime)
+                        if (nightRows != null) {
+                            if (nightRows.isNotEmpty()) database.replaceLateNightUsage(nightRows)
+                            database.markLateNightWindowCollected(expectedNightDateKey, refreshTime)
+                        }
                     }
                     val nightReviewRows = database.getLateNightUsage(expectedNightDateKey)
                     val nightWindowCollected = database.wasLateNightWindowCollected(expectedNightDateKey)
