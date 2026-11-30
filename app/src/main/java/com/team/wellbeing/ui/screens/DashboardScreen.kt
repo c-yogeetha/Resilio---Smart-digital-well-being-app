@@ -1,6 +1,9 @@
 package com.team.wellbeing.ui.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
@@ -50,6 +53,7 @@ import com.team.wellbeing.data.DailyCheckIn
 import com.team.wellbeing.data.PhoneUsePurpose
 import com.team.wellbeing.data.DailyUsageSnapshot
 import com.team.wellbeing.data.FocusSessionTimer
+import com.team.wellbeing.data.FocusSessionNotifications
 import com.team.wellbeing.data.ResilioDatabase
 import com.team.wellbeing.data.ScreenTimeSnapshot
 import com.team.wellbeing.data.UsageStatsRepository
@@ -95,6 +99,7 @@ fun DashboardScreen(
     }
     var focusDeadlineElapsedMillis by rememberSaveable { mutableStateOf(0L) }
     var focusIsRunning by rememberSaveable { mutableStateOf(false) }
+    var activeFocusTaskId by rememberSaveable { mutableStateOf(0L) }
     var showCheckIn by remember { mutableStateOf(false) }
     var isSavingCheckIn by remember { mutableStateOf(false) }
     var checkInError by remember { mutableStateOf<String?>(null) }
@@ -133,7 +138,13 @@ fun DashboardScreen(
                     val collection = UsageStatsRepository.collectRecentDailyUsage(
                         context.applicationContext, refreshTime, baselinePolicy.windowDays
                     )
-                    if (saveUsageSnapshot) collection.observations.forEach(database::saveUsageSnapshot)
+                    if (saveUsageSnapshot && collection.hasUsageAccess && collection.usageStatsServiceAvailable) {
+                        database.replaceRecentUsageSnapshots(
+                            sinceDateKey = collection.windowStartDateKey,
+                            untilDateKeyExclusive = refreshDate.plusDays(1).toString(),
+                            snapshots = collection.observations
+                        )
+                    }
                     val todayUsage = UsageStatsRepository.getTodaySnapshot(context.applicationContext, refreshTime)
                     if (saveUsageSnapshot && todayUsage.hasUsageData) {
                         database.saveUsageSnapshot(DailyUsageSnapshot(
@@ -212,6 +223,34 @@ fun DashboardScreen(
         refreshDashboard()
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) Toast.makeText(context, "Enable notifications to receive focus-session alerts.", Toast.LENGTH_LONG).show()
+    }
+
+    fun requestFocusNotificationPermission() {
+        FocusSessionNotifications.createChannel(context)
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    fun beginFocusSession(durationMinutes: Int, taskId: Long = 0L, taskTitle: String = "Focus session") {
+        val durationMillis = FocusSessionTimer.durationMillis(durationMinutes)
+        focusDurationMinutes = durationMinutes.coerceIn(1, 60)
+        focusRemainingMillis = durationMillis
+        focusDeadlineElapsedMillis = focusNowElapsedMillis() + durationMillis
+        focusIsRunning = true
+        activeFocusTaskId = taskId
+        selectedTab = 0
+        if (taskId > 0L) {
+            FocusSessionNotifications.scheduleTaskCompletion(context, taskId, taskTitle, focusDeadlineElapsedMillis)
+        } else {
+            FocusSessionNotifications.scheduleManualCompletion(context, focusDeadlineElapsedMillis)
+        }
+    }
+
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -244,6 +283,44 @@ fun DashboardScreen(
         focusTasks = saved.second
     }
 
+    LaunchedEffect(Unit) {
+        while (true) {
+            val activeTask = withContext(Dispatchers.IO) {
+                val now = System.currentTimeMillis()
+                val due = database.getFocusTasks().firstOrNull {
+                    it.scheduledAtMillis != null && it.scheduledAtMillis <= now && it.sessionStartedAtMillis == null && !it.isCompleted
+                }
+                if (due != null) database.markFocusTaskStarted(due.id, due.scheduledAtMillis!!)
+                database.getActiveFocusTask()
+            }
+            if (activeTask != null && activeFocusTaskId != activeTask.id && !focusIsRunning) {
+                val startedAt = activeTask.sessionStartedAtMillis ?: System.currentTimeMillis()
+                val deadlineWall = startedAt + FocusSessionTimer.durationMillis(activeTask.durationMinutes)
+                val remaining = (deadlineWall - System.currentTimeMillis()).coerceAtLeast(0L)
+                focusDurationMinutes = activeTask.durationMinutes
+                focusRemainingMillis = remaining
+                activeFocusTaskId = activeTask.id
+                focusTasks = withContext(Dispatchers.IO) { database.getFocusTasks() }
+                if (remaining > 0L) {
+                    focusDeadlineElapsedMillis = focusNowElapsedMillis() + remaining
+                    focusIsRunning = true
+                    FocusSessionNotifications.scheduleTaskCompletion(
+                        context, activeTask.id, activeTask.title, focusDeadlineElapsedMillis
+                    )
+                } else {
+                    withContext(Dispatchers.IO) {
+                        database.markFocusTaskSessionCompleted(activeTask.id, System.currentTimeMillis())
+                        database.setHabitCompleted(todayKey, "focused_session", true)
+                    }
+                    completedHabitIds = withContext(Dispatchers.IO) { database.getCompletedHabitIds(localDateKey()) }
+                    focusTasks = withContext(Dispatchers.IO) { database.getFocusTasks() }
+                    activeFocusTaskId = 0L
+                }
+            }
+            delay(1_000L)
+        }
+    }
+
     LaunchedEffect(focusIsRunning, focusDeadlineElapsedMillis) {
         if (focusIsRunning) {
             while (true) {
@@ -258,14 +335,23 @@ fun DashboardScreen(
                         // Persist first, then read the authoritative set back from
                         // SQLite so the Habits UI reflects the stored completion.
                         val savedIds = withContext(Dispatchers.IO) {
-                            database.setHabitCompleted(todayKey, "focused_session", true)
-                            database.getCompletedHabitIds(todayKey).also { persistedIds ->
+                            val completionDateKey = localDateKey()
+                            database.setHabitCompleted(completionDateKey, "focused_session", true)
+                            if (activeFocusTaskId > 0L) {
+                                database.markFocusTaskSessionCompleted(activeFocusTaskId, System.currentTimeMillis())
+                            }
+                            database.getCompletedHabitIds(completionDateKey).also { persistedIds ->
                                 check("focused_session" in persistedIds) {
                                     "Focus-session completion was not persisted to the local database."
                                 }
                             }
                         }
                         completedHabitIds = savedIds
+                        val completedTaskId = activeFocusTaskId
+                        val completedTaskTitle = focusTasks.firstOrNull { it.id == completedTaskId }?.title ?: "Focus session"
+                        FocusSessionNotifications.showCompletionNotification(context, completedTaskId, completedTaskTitle)
+                        focusTasks = withContext(Dispatchers.IO) { database.getFocusTasks() }
+                        activeFocusTaskId = 0L
                         Handler(Looper.getMainLooper()).post {
                             Toast.makeText(
                                 context.applicationContext,
@@ -309,7 +395,12 @@ fun DashboardScreen(
                         val selected = selectedTab == index
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable {
                             selectedTab = index
-                            if (index == 2) refreshHabitCompletions()
+                            if (index == 2) {
+                                refreshHabitCompletions()
+                                coroutineScope.launch {
+                                    focusTasks = withContext(Dispatchers.IO) { database.getFocusTasks() }
+                                }
+                            }
                         }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.width(76.dp).height(42.dp).background(
                                 if (selected) Color(0xFF3A2B50).copy(alpha = 0.9f) else Color.Transparent,
@@ -346,13 +437,64 @@ fun DashboardScreen(
                     }
                     completedHabitIds = withContext(Dispatchers.IO) { database.getCompletedHabitIds(todayKey) }
                 } },
-                onAddFocusTask = { title -> coroutineScope.launch {
-                    focusTasks = withContext(Dispatchers.IO) { database.addFocusTask(title); database.getFocusTasks() }
+                onAddFocusTask = { title, scheduledAtMillis, durationMinutes -> coroutineScope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        val existing = database.getFocusTasks()
+                        val newStart = scheduledAtMillis ?: System.currentTimeMillis()
+                        val newEnd = newStart + FocusSessionTimer.durationMillis(durationMinutes)
+                        val conflictsWithTask = existing.any { task ->
+                            val existingStart = task.scheduledAtMillis ?: task.sessionStartedAtMillis
+                            val existingEnd = existingStart?.plus(FocusSessionTimer.durationMillis(task.durationMinutes))
+                            task.sessionCompletedAtMillis == null && existingStart != null && existingEnd != null &&
+                                newStart < existingEnd && existingStart < newEnd
+                        }
+                        val conflictsWithRunningTimer = focusIsRunning && newStart <
+                            (System.currentTimeMillis() + focusRemainingMillis) &&
+                            System.currentTimeMillis() < newEnd
+                        if (conflictsWithTask || conflictsWithRunningTimer) {
+                            null
+                        } else {
+                            val id = database.addFocusTask(title, scheduledAtMillis, durationMinutes)
+                            id to database.getFocusTasks()
+                        }
+                    }
+                    if (result == null) {
+                        Toast.makeText(context, "Another focus session overlaps that time. Choose a different start time.", Toast.LENGTH_LONG).show()
+                    } else {
+                        requestFocusNotificationPermission()
+                        val (id, updatedTasks) = result
+                        focusTasks = updatedTasks
+                        if (scheduledAtMillis == null) {
+                            focusTasks = withContext(Dispatchers.IO) {
+                                database.markFocusTaskStarted(id, System.currentTimeMillis())
+                                database.getFocusTasks()
+                            }
+                            beginFocusSession(durationMinutes, id, title)
+                        } else {
+                            FocusSessionNotifications.scheduleTaskStart(context, id, title, scheduledAtMillis, durationMinutes)
+                            Toast.makeText(context, "Focus task scheduled.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 } },
                 onToggleFocusTask = { id, done -> coroutineScope.launch {
+                    if (done) {
+                        FocusSessionNotifications.cancelTaskStart(context, id)
+                        FocusSessionNotifications.cancelTaskCompletion(context, id)
+                        if (activeFocusTaskId == id) {
+                            focusIsRunning = false
+                            activeFocusTaskId = 0L
+                        }
+                    }
                     focusTasks = withContext(Dispatchers.IO) { database.setFocusTaskCompleted(id, done); database.getFocusTasks() }
                 } },
                 onDeleteFocusTask = { id -> coroutineScope.launch {
+                    FocusSessionNotifications.cancelTaskStart(context, id)
+                    FocusSessionNotifications.cancelTaskCompletion(context, id)
+                    if (activeFocusTaskId == id) {
+                        focusIsRunning = false
+                        focusRemainingMillis = FocusSessionTimer.durationMillis(focusDurationMinutes)
+                        activeFocusTaskId = 0L
+                    }
                     focusTasks = withContext(Dispatchers.IO) { database.deleteFocusTask(id); database.getFocusTasks() }
                 } },
                 modifier = Modifier.padding(innerPadding)
@@ -489,19 +631,44 @@ fun DashboardScreen(
                             nowElapsedMillis = focusNowElapsedMillis()
                         )
                         focusIsRunning = false
+                        if (activeFocusTaskId > 0L) FocusSessionNotifications.cancelTaskCompletion(context, activeFocusTaskId)
+                        else FocusSessionNotifications.cancelManualCompletion(context)
                     } else {
                         val duration = if (focusRemainingMillis <= 0L) {
                             FocusSessionTimer.durationMillis(focusDurationMinutes)
                         } else {
                             focusRemainingMillis
                         }
-                        focusRemainingMillis = duration
-                        focusDeadlineElapsedMillis = focusNowElapsedMillis() + duration
-                        focusIsRunning = true
+                        val nowWall = System.currentTimeMillis()
+                        val conflictsWithScheduledTask = focusTasks.any { task ->
+                            val scheduled = task.scheduledAtMillis ?: task.sessionStartedAtMillis
+                            scheduled != null && task.sessionCompletedAtMillis == null &&
+                                scheduled < nowWall + duration && scheduled + FocusSessionTimer.durationMillis(task.durationMinutes) > nowWall
+                        }
+                        if (conflictsWithScheduledTask) {
+                            Toast.makeText(context, "A focus task is scheduled during this timer. Finish or reschedule it first.", Toast.LENGTH_LONG).show()
+                        } else {
+                            requestFocusNotificationPermission()
+                            focusRemainingMillis = duration
+                            focusDeadlineElapsedMillis = focusNowElapsedMillis() + duration
+                            focusIsRunning = true
+                            if (activeFocusTaskId > 0L) {
+                                val task = focusTasks.firstOrNull { it.id == activeFocusTaskId }
+                                FocusSessionNotifications.scheduleTaskCompletion(context, activeFocusTaskId, task?.title ?: "Focus session", focusDeadlineElapsedMillis)
+                            } else {
+                                FocusSessionNotifications.scheduleManualCompletion(context, focusDeadlineElapsedMillis)
+                            }
+                        }
                     }
                 },
                 onReset = {
                     focusIsRunning = false
+                    if (activeFocusTaskId > 0L) {
+                        val taskId = activeFocusTaskId
+                        FocusSessionNotifications.cancelTaskCompletion(context, taskId)
+                        coroutineScope.launch(Dispatchers.IO) { database.cancelFocusTaskSession(taskId) }
+                    } else FocusSessionNotifications.cancelManualCompletion(context)
+                    activeFocusTaskId = 0L
                     focusRemainingMillis = FocusSessionTimer.durationMillis(focusDurationMinutes)
                     focusDeadlineElapsedMillis = 0L
                 }

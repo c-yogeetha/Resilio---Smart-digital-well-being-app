@@ -38,6 +38,12 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 "ALTER TABLE $TABLE_DAILY_USAGE ADD COLUMN $COLUMN_USAGE_STATUS TEXT NOT NULL DEFAULT '${UsageObservationStatus.LEGACY_UNVERIFIED.name}'"
             )
         }
+        if (oldVersion in 4..6) {
+            db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN scheduled_at_millis INTEGER")
+            db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 25")
+            db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN session_started_at_millis INTEGER")
+            db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN session_completed_at_millis INTEGER")
+        }
         if (oldVersion < 6) {
             db.execSQL("ALTER TABLE $TABLE_CHECK_INS ADD COLUMN $COLUMN_LATE_NIGHT_MINUTES INTEGER")
             db.execSQL(
@@ -100,7 +106,9 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
     private fun createFocusTasksTable(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE IF NOT EXISTS $TABLE_FOCUS_TASKS (
             id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
-            is_completed INTEGER NOT NULL DEFAULT 0, created_at_millis INTEGER NOT NULL
+            is_completed INTEGER NOT NULL DEFAULT 0, created_at_millis INTEGER NOT NULL,
+            scheduled_at_millis INTEGER, duration_minutes INTEGER NOT NULL DEFAULT 25,
+            session_started_at_millis INTEGER, session_completed_at_millis INTEGER
         )""".trimIndent())
     }
 
@@ -139,20 +147,72 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
     }
 
     fun getFocusTasks(): List<FocusTask> = readableDatabase.query(
-        TABLE_FOCUS_TASKS, arrayOf("id", "title", "is_completed"), null, null, null, null, "id DESC"
+        TABLE_FOCUS_TASKS,
+        arrayOf("id", "title", "is_completed", "scheduled_at_millis", "duration_minutes", "session_started_at_millis", "session_completed_at_millis"),
+        null, null, null, null, "id DESC"
     ).use { cursor -> buildList {
-        while (cursor.moveToNext()) add(FocusTask(cursor.getLong(0), cursor.getString(1), cursor.getInt(2) == 1))
+        while (cursor.moveToNext()) add(
+            FocusTask(
+                id = cursor.getLong(0),
+                title = cursor.getString(1),
+                isCompleted = cursor.getInt(2) == 1,
+                scheduledAtMillis = if (cursor.isNull(3)) null else cursor.getLong(3),
+                durationMinutes = cursor.getInt(4),
+                sessionStartedAtMillis = if (cursor.isNull(5)) null else cursor.getLong(5),
+                sessionCompletedAtMillis = if (cursor.isNull(6)) null else cursor.getLong(6)
+            )
+        )
     } }
 
-    fun addFocusTask(title: String) {
+    fun addFocusTask(title: String, scheduledAtMillis: Long? = null, durationMinutes: Int = FocusSessionTimer.DEFAULT_DURATION_MINUTES): Long {
         val values = ContentValues().apply {
             put("title", title.trim()); put("is_completed", 0); put("created_at_millis", System.currentTimeMillis())
+            if (scheduledAtMillis == null) putNull("scheduled_at_millis") else put("scheduled_at_millis", scheduledAtMillis)
+            put("duration_minutes", durationMinutes.coerceIn(FocusSessionTimer.MIN_DURATION_MINUTES, FocusSessionTimer.MAX_DURATION_MINUTES))
         }
-        writableDatabase.insertOrThrow(TABLE_FOCUS_TASKS, null, values)
+        return writableDatabase.insertOrThrow(TABLE_FOCUS_TASKS, null, values)
+    }
+
+    fun markFocusTaskStarted(id: Long, startedAtMillis: Long) {
+        val values = ContentValues().apply {
+            put("session_started_at_millis", startedAtMillis)
+            putNull("session_completed_at_millis")
+            putNull("scheduled_at_millis")
+        }
+        writableDatabase.update(TABLE_FOCUS_TASKS, values, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun markFocusTaskSessionCompleted(id: Long, completedAtMillis: Long) {
+        val values = ContentValues().apply {
+            put("session_completed_at_millis", completedAtMillis)
+            put("is_completed", 1)
+        }
+        writableDatabase.update(TABLE_FOCUS_TASKS, values, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun getActiveFocusTask(): FocusTask? = getFocusTasks().firstOrNull {
+        it.sessionStartedAtMillis != null && it.sessionCompletedAtMillis == null
+    }
+
+    fun cancelFocusTaskSession(id: Long) {
+        val values = ContentValues().apply {
+            putNull("session_started_at_millis")
+            putNull("session_completed_at_millis")
+        }
+        writableDatabase.update(TABLE_FOCUS_TASKS, values, "id = ?", arrayOf(id.toString()))
     }
 
     fun setFocusTaskCompleted(id: Long, completed: Boolean) {
-        val values = ContentValues().apply { put("is_completed", if (completed) 1 else 0) }
+        val values = ContentValues().apply {
+            put("is_completed", if (completed) 1 else 0)
+            if (completed) {
+                put("session_completed_at_millis", System.currentTimeMillis())
+                putNull("scheduled_at_millis")
+            } else {
+                putNull("session_started_at_millis")
+                putNull("session_completed_at_millis")
+            }
+        }
         writableDatabase.update(TABLE_FOCUS_TASKS, values, "id = ?", arrayOf(id.toString()))
     }
 
@@ -252,6 +312,35 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                     .let { value -> runCatching { PhoneUsePurpose.valueOf(value) }.getOrDefault(PhoneUsePurpose.UNKNOWN) }
             )
         }
+
+    /** Replaces the queried window so stale totals from the old bucket-based collector are not retained. */
+    fun replaceRecentUsageSnapshots(
+        sinceDateKey: String,
+        untilDateKeyExclusive: String,
+        snapshots: List<DailyUsageSnapshot>
+    ) {
+        writableDatabase.beginTransaction()
+        try {
+            writableDatabase.delete(
+                TABLE_DAILY_USAGE,
+                "$COLUMN_DATE_KEY >= ? AND $COLUMN_DATE_KEY < ?",
+                arrayOf(sinceDateKey, untilDateKeyExclusive)
+            )
+            snapshots.forEach { snapshot ->
+                val values = ContentValues().apply {
+                    put(COLUMN_DATE_KEY, snapshot.dateKey)
+                    put(COLUMN_SCREEN_TIME_MILLIS, snapshot.totalForegroundMillis.coerceAtLeast(0L))
+                    put(COLUMN_APPS_WITH_USAGE, snapshot.appsWithUsage.coerceAtLeast(0))
+                    put(COLUMN_SAMPLED_AT, snapshot.sampledAtMillis)
+                    put(COLUMN_USAGE_STATUS, snapshot.observationStatus.name)
+                }
+                writableDatabase.insertOrThrow(TABLE_DAILY_USAGE, null, values)
+            }
+            writableDatabase.setTransactionSuccessful()
+        } finally {
+            writableDatabase.endTransaction()
+        }
+    }
 
     fun saveUsageSnapshot(snapshot: DailyUsageSnapshot) {
         val values = ContentValues().apply {
@@ -422,7 +511,7 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
 
     companion object {
         private const val DATABASE_NAME = "resilio_local.db"
-        private const val DATABASE_VERSION = 6
+        private const val DATABASE_VERSION = 7
 
         private const val TABLE_CHECK_INS = "daily_check_ins"
         private const val TABLE_DAILY_USAGE = "daily_usage"

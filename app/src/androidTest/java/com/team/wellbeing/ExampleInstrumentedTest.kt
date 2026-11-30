@@ -116,6 +116,30 @@ class ExampleInstrumentedTest {
 
 
     @Test
+    fun recentUsageRefreshReplacesIncorrectOldDailyTotals() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = ResilioDatabase(context, "resilio-usage-replace-${System.currentTimeMillis()}.db")
+        try {
+            database.saveUsageSnapshot(DailyUsageSnapshot("2026-11-28", 18_000_000L, 9, 1_000L))
+            database.saveUsageSnapshot(DailyUsageSnapshot("2026-11-29", 20_000_000L, 8, 2_000L))
+            database.replaceRecentUsageSnapshots(
+                sinceDateKey = "2026-11-28",
+                untilDateKeyExclusive = "2026-12-01",
+                snapshots = listOf(
+                    DailyUsageSnapshot("2026-11-28", 7_200_000L, 5, 3_000L),
+                    DailyUsageSnapshot("2026-11-30", 10_800_000L, 6, 4_000L, UsageObservationStatus.PARTIAL)
+                )
+            )
+            val records = database.getRecentWellbeingRecords("2026-11-28", 10, "2026-12-01")
+            assertEquals(listOf("2026-11-30", "2026-11-28"), records.map { it.dateKey })
+            assertEquals(7_200_000L, records.last().screenTimeMillis)
+            assertEquals(10_800_000L, records.first().screenTimeMillis)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun databaseVersionFiveMigratesWithoutLosingCheckIns() {
         val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(baseContext.cacheDir, "resilio-migration-${System.currentTimeMillis()}").apply { mkdirs() }
@@ -124,6 +148,10 @@ class ExampleInstrumentedTest {
         val legacy = SQLiteDatabase.openOrCreateDatabase(file, null)
         val dateKey = "2026-11-29"
         try {
+            legacy.execSQL("""CREATE TABLE focus_tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
+                is_completed INTEGER NOT NULL DEFAULT 0, created_at_millis INTEGER NOT NULL
+            )""".trimIndent())
             legacy.execSQL("""CREATE TABLE daily_check_ins (
                 date_key TEXT PRIMARY KEY NOT NULL,
                 stress_level INTEGER NOT NULL,
@@ -155,6 +183,53 @@ class ExampleInstrumentedTest {
             )
             migrated.saveCheckIn(updated)
             assertEquals(updated, migrated.getCheckIn(dateKey))
+        } finally {
+            migrated.close()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun databaseVersionSixAddsFocusSchedulingFieldsAndKeepsExistingTasks() {
+        val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(baseContext.cacheDir, "resilio-v6-migration-${System.currentTimeMillis()}").apply { mkdirs() }
+        val databaseName = "resilio-v6.db"
+        val legacy = SQLiteDatabase.openOrCreateDatabase(File(directory, databaseName), null)
+        try {
+            legacy.execSQL("""CREATE TABLE daily_check_ins (
+                date_key TEXT PRIMARY KEY NOT NULL, stress_level INTEGER NOT NULL,
+                sleep_minutes INTEGER NOT NULL, sleep_quality INTEGER NOT NULL,
+                updated_at_millis INTEGER NOT NULL, late_night_phone_minutes INTEGER,
+                main_phone_purpose TEXT NOT NULL DEFAULT 'UNKNOWN'
+            )""".trimIndent())
+            legacy.execSQL("""CREATE TABLE focus_tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
+                is_completed INTEGER NOT NULL DEFAULT 0, created_at_millis INTEGER NOT NULL
+            )""".trimIndent())
+            legacy.execSQL("INSERT INTO focus_tasks(title, is_completed, created_at_millis) VALUES ('Existing task', 0, 1000)")
+            legacy.version = 6
+        } finally {
+            legacy.close()
+        }
+
+        val migrated = ResilioDatabase(IsolatedDatabaseContext(baseContext, directory), databaseName)
+        try {
+            val existing = migrated.getFocusTasks().single()
+            assertEquals("Existing task", existing.title)
+            assertEquals(25, existing.durationMinutes)
+            assertEquals(null, existing.scheduledAtMillis)
+            assertEquals(null, existing.sessionStartedAtMillis)
+
+            val scheduledAt = System.currentTimeMillis() + 60_000L
+            val id = migrated.addFocusTask("Scheduled study", scheduledAt, 15)
+            val scheduled = migrated.getFocusTasks().first { it.id == id }
+            assertEquals(scheduledAt, scheduled.scheduledAtMillis)
+            assertEquals(15, scheduled.durationMinutes)
+            migrated.markFocusTaskStarted(id, scheduledAt)
+            assertEquals(id, migrated.getActiveFocusTask()!!.id)
+            migrated.markFocusTaskSessionCompleted(id, scheduledAt + 900_000L)
+            assertEquals(null, migrated.getActiveFocusTask())
+            assertEquals(true, migrated.getFocusTasks().first { it.id == id }.isCompleted)
         } finally {
             migrated.close()
             directory.deleteRecursively()

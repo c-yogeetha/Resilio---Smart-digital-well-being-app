@@ -8,7 +8,15 @@ data class HabitDefinition(
     val isFocusLinked: Boolean = false
 )
 
-data class FocusTask(val id: Long, val title: String, val isCompleted: Boolean)
+data class FocusTask(
+    val id: Long,
+    val title: String,
+    val isCompleted: Boolean,
+    val scheduledAtMillis: Long? = null,
+    val durationMinutes: Int = FocusSessionTimer.DEFAULT_DURATION_MINUTES,
+    val sessionStartedAtMillis: Long? = null,
+    val sessionCompletedAtMillis: Long? = null
+)
 
 object HabitCatalog {
     val all: List<HabitDefinition> = listOf(

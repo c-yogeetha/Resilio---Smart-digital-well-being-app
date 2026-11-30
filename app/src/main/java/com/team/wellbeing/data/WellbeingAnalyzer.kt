@@ -16,6 +16,13 @@ object WellbeingAnalyzer {
             .distinctBy { it.dateKey }
             .sortedByDescending { it.dateKey }
             .take(14)
+            // Older database versions did not retain collection status. Do not display
+            // those historical screen-time values as if they were verified measurements.
+            .map { record ->
+                if (record.usageObservationStatus == UsageObservationStatus.LEGACY_UNVERIFIED) {
+                    record.copy(screenTimeMillis = null)
+                } else record
+            }
 
         val screenRecords = recent.filter { it.screenTimeMillis != null }
         val checkIns = recent.filter {

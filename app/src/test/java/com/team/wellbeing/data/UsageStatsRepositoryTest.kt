@@ -91,6 +91,65 @@ class UsageStatsRepositoryTest {
     }
 
     @Test
+    fun eventCollectorCalculatesEachHistoricalDaySeparatelyAcrossMidnight() {
+        val zone = ZoneId.of("UTC")
+        val dayOne = LocalDate.parse("2024-01-01").atStartOfDay(zone).toInstant().toEpochMilli()
+        val now = dayOne + 2L * 24L * 60L * 60L * 1000L + 12L * 60L * 60L * 1000L
+        val events = listOf(
+            ForegroundUsageEvent(dayOne + 23L * 60L * 60L * 1000L, android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED, "com.app.one", "A"),
+            ForegroundUsageEvent(dayOne + 25L * 60L * 60L * 1000L, android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED, "com.app.one", "A"),
+            ForegroundUsageEvent(dayOne + 26L * 60L * 60L * 1000L, android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED, "com.app.two", "B"),
+            ForegroundUsageEvent(dayOne + 27L * 60L * 60L * 1000L, android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED, "com.app.two", "B")
+        )
+        val queryRanges = mutableListOf<Pair<Long, Long>>()
+
+        val result = UsageStatsRepository.collectDailyUsageFromEvents(
+            nowMillis = now,
+            lookbackDays = 2,
+            zoneId = zone,
+            packageName = "com.resilio",
+            hasUsageAccess = true,
+            usageStatsServiceAvailable = true
+        ) { start, end ->
+            queryRanges += start to end
+            events.filter { it.timestampMillis >= start && it.timestampMillis < end }
+        }
+
+        assertEquals(listOf("2024-01-01", "2024-01-02"), result.observations.map { it.dateKey })
+        assertEquals(60L * 60L * 1000L, result.observations[0].totalForegroundMillis)
+        assertEquals(2L * 60L * 60L * 1000L, result.observations[1].totalForegroundMillis)
+        assertEquals(1, result.observations[0].appsWithUsage)
+        assertEquals(2, result.observations[1].appsWithUsage)
+        assertEquals(3, queryRanges.distinct().size)
+        assertEquals(UsageObservationStatus.COMPLETE, result.observations[0].observationStatus)
+        assertEquals(UsageObservationStatus.COMPLETE, result.observations[1].observationStatus)
+    }
+
+    @Test
+    fun eventCollectorDoesNotCountResilioItselfOrDoubleCountOverlappingActivities() {
+        val zone = ZoneId.of("UTC")
+        val start = LocalDate.parse("2024-03-01").atStartOfDay(zone).toInstant().toEpochMilli()
+        val events = listOf(
+            ForegroundUsageEvent(start + 1_000L, android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED, "com.resilio", "Home"),
+            ForegroundUsageEvent(start + 2_000L, android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED, "com.app", "A"),
+            ForegroundUsageEvent(start + 3_000L, android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED, "com.app", "B"),
+            ForegroundUsageEvent(start + 62_000L, android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED, "com.app", "A"),
+            ForegroundUsageEvent(start + 122_000L, android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED, "com.app", "B")
+        )
+        val result = UsageStatsRepository.collectDailyUsageFromEvents(
+            nowMillis = start + 180_000L,
+            lookbackDays = 0,
+            zoneId = zone,
+            packageName = "com.resilio",
+            hasUsageAccess = true,
+            usageStatsServiceAvailable = true
+        ) { _, _ -> events }
+
+        assertEquals(120_000L, result.todayObservation!!.totalForegroundMillis)
+        assertEquals(1, result.todayObservation!!.appsWithUsage)
+    }
+
+    @Test
     fun emptyUsageIsUnavailableRatherThanAZeroObservation() {
         val result = UsageStatsRepository.collectDailyUsage(
             nowMillis = Instant.parse("2024-02-01T18:00:00Z").toEpochMilli(),

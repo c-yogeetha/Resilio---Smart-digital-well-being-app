@@ -1,6 +1,7 @@
 package com.team.wellbeing
 
 import com.team.wellbeing.data.DailyWellbeingRecord
+import com.team.wellbeing.data.UsageObservationStatus
 import com.team.wellbeing.data.WellbeingAnalyzer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,6 +75,25 @@ class WellbeingAnalyzerTest {
         assertEquals(3L * 60L * 60L * 1000L, result.averageScreenTimeMillis)
         assertEquals(450, result.averageSleepMinutes)
         assertEquals(5.0f, result.averageStress!!, 0.001f)
+    }
+
+    @Test
+    fun legacyUnverifiedScreenTimeIsNotIncludedInInsightsOrRecentLogs() {
+        val result = WellbeingAnalyzer.analyze(
+            listOf(
+                record("2026-11-29", 8, 6).copy(
+                    usageObservationStatus = UsageObservationStatus.LEGACY_UNVERIFIED
+                ),
+                record("2026-11-28", 4, 5).copy(
+                    usageObservationStatus = UsageObservationStatus.COMPLETE
+                )
+            )
+        )
+
+        assertEquals(1, result.screenTimeDays)
+        assertEquals(4L * 60L * 60L * 1000L, result.averageScreenTimeMillis)
+        assertEquals(null, result.records.first { it.dateKey == "2026-11-29" }.screenTimeMillis)
+        assertEquals(1, result.matchedDays)
     }
 
     private fun record(
