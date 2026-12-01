@@ -4,6 +4,14 @@ Resilio is an offline-first Android application that helps a user understand dai
 
 > **Project scope:** This is an educational wellbeing-support prototype. It is not a medical, diagnostic or clinical tool. Usage/stress/sleep patterns are descriptive associations, not evidence of causation.
 
+## Documentation
+
+- [IDA and AI concepts mapped to source code](docs/IDA_AI_CONCEPT_MAP.md)
+- [SQLite database guide: schema, inspection and SQL queries](docs/DATABASE_GUIDE.md)
+- [Data provenance, external sources and dataset dates](docs/DATA_PROVENANCE.md)
+- [Repository structure](docs/PROJECT_STRUCTURE.md)
+- [Web scraper status](docs/WEB_SCRAPER_STATUS.md)
+
 ## Features and user flow
 
 ### Home
@@ -87,6 +95,8 @@ Without Usage Access, Android usage totals and per-app late-night review data ar
 
 ## Local data storage and privacy
 
+For the exact version-10 table/column schema, Android Studio Database Inspector instructions and ready-to-run SQL examples, see the [SQLite Database Guide](docs/DATABASE_GUIDE.md).
+
 The application uses the SQLite database named:
 
 `resilio_local.db`
@@ -116,11 +126,11 @@ Data is stored locally; the app does not require a Resilio backend server for th
 - Late-night productivity labels are the user's own review decisions (with defaults for known entertainment apps).
 - Habit completions and tasks are user actions.
 
-These on-device records are not obtained through web scraping.
+These on-device records are not obtained through web scraping. No web-scraper implementation is present in the current repository; see [Web Scraper Status](docs/WEB_SCRAPER_STATUS.md). The local CSV preparation script is a data-cleaning pipeline, not a scraper.
 
 ### Research dataset used in the separate ML experiment
 
-The repository's ML handoff documents the source as **“Sleep, Screen Time and Stress Analysis — Jay Joshi”**, listed on Kaggle. The handoff also documents a public GitHub CSV mirror used to retrieve the file. An independent project describes the 15,000 rows as synthetic. Treat it as synthetic development data, not 15,000 real participants.
+The repository's ML handoff documents the source as **“Sleep, Screen Time and Stress Analysis — Jay Joshi”** ([Kaggle listing](https://www.kaggle.com/datasets/jayjoshi37/sleep-screen-time-and-stress-analysis)); a [public GitHub CSV mirror](https://github.com/deepeshkansotia/Sleep-Screen-Time-and-Stress-Analysis/blob/main/sleep_mobile_stress_dataset_15000.csv) was used for retrieval. An independent project describes the 15,000 rows as synthetic. The available Kaggle metadata snapshot records version 1 and an update date of **11 March 2026**; this is not a verified data-collection year. Treat it as synthetic development data, not 15,000 real participants. See [Data Provenance](docs/DATA_PROVENANCE.md) for the source register and caveats.
 
 The checked-in handoff reports:
 - 15,000 source rows and 13 columns.
@@ -195,7 +205,7 @@ Compile Android instrumentation tests:
 Run the complete local verification set:
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest
+./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug
 ```
 
 Install on a connected Android device with USB debugging enabled:
