@@ -1,0 +1,32 @@
+{
+  "name": "Resilio Android Development",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "17",
+      "jdkDistro": "tem"
+    },
+    "ghcr.io/nordcominc/devcontainer-features/android-sdk:2": {
+      "platform": "37.0",
+      "build_tools": "37.0.0",
+      "extra_packages": "platform-tools",
+      "disable_openjdk_installation": true
+    },
+    "ghcr.io/devcontainers/features/sshd:1": {
+      "version": "latest"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "fwcd.kotlin",
+        "vscjava.vscode-java-pack"
+      ],
+      "settings": {
+        "java.configuration.updateBuildConfiguration": "automatic",
+        "files.trimTrailingWhitespace": true,
+        "editor.formatOnSave": false
+      }
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh"
+}

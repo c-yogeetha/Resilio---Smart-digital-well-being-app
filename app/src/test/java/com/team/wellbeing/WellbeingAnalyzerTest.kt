@@ -1,0 +1,111 @@
+package com.team.wellbeing
+
+import com.team.wellbeing.data.DailyWellbeingRecord
+import com.team.wellbeing.data.UsageObservationStatus
+import com.team.wellbeing.data.WellbeingAnalyzer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WellbeingAnalyzerTest {
+
+    @Test
+    fun avoidsDrawingPatternFromFewerThanFourMatchedDays() {
+        val result = WellbeingAnalyzer.analyze(
+            listOf(
+                record("2026-11-29", 2, 4),
+                record("2026-11-28", 3, 5),
+                record("2026-11-27", 4, 6)
+            )
+        )
+
+        assertEquals(3, result.matchedDays)
+        assertTrue(result.patternSummary.contains("Not enough matched days"))
+    }
+
+    @Test
+    fun describesAnAssociationWithoutClaimingCause() {
+        val result = WellbeingAnalyzer.analyze(
+            listOf(
+                record("2026-11-29", 6, 9, 360),
+                record("2026-11-28", 5, 8, 390),
+                record("2026-11-27", 1, 4, 480),
+                record("2026-11-26", 2, 3, 450)
+            )
+        )
+
+        assertTrue(result.patternSummary.contains("stress ratings"))
+        assertTrue(result.patternSummary.contains("not evidence"))
+        assertEquals(4, result.matchedDays)
+    }
+
+    @Test
+    fun createsOptionalSuggestionsOnlyAfterThreeDays() {
+        val threeDays = WellbeingAnalyzer.analyze(
+            listOf(
+                record("2026-11-29", 5, 8, 360),
+                record("2026-11-28", 4, 7, 390),
+                record("2026-11-27", 5, 8, 330)
+            )
+        )
+
+        assertTrue(threeDays.recommendations.any { it.title.contains("phone-free") })
+        assertTrue(threeDays.recommendations.any { it.title.contains("wind-down") })
+        assertTrue(threeDays.recommendations.any { it.title.contains("reset") })
+
+        val twoDays = WellbeingAnalyzer.analyze(
+            listOf(
+                record("2026-11-29", 5, 8, 360),
+                record("2026-11-28", 4, 7, 390)
+            )
+        )
+        assertFalse(twoDays.recommendations.any { it.title.contains("phone-free") })
+    }
+
+    @Test
+    fun calculatesAveragesFromAvailableDays() {
+        val result = WellbeingAnalyzer.analyze(
+            listOf(
+                record("2026-11-29", 2, 4, 420),
+                record("2026-11-28", 4, 6, 480)
+            )
+        )
+
+        assertEquals(3L * 60L * 60L * 1000L, result.averageScreenTimeMillis)
+        assertEquals(450, result.averageSleepMinutes)
+        assertEquals(5.0f, result.averageStress!!, 0.001f)
+    }
+
+    @Test
+    fun legacyUnverifiedScreenTimeIsNotIncludedInInsightsOrRecentLogs() {
+        val result = WellbeingAnalyzer.analyze(
+            listOf(
+                record("2026-11-29", 8, 6).copy(
+                    usageObservationStatus = UsageObservationStatus.LEGACY_UNVERIFIED
+                ),
+                record("2026-11-28", 4, 5).copy(
+                    usageObservationStatus = UsageObservationStatus.COMPLETE
+                )
+            )
+        )
+
+        assertEquals(1, result.screenTimeDays)
+        assertEquals(4L * 60L * 60L * 1000L, result.averageScreenTimeMillis)
+        assertEquals(null, result.records.first { it.dateKey == "2026-11-29" }.screenTimeMillis)
+        assertEquals(1, result.matchedDays)
+    }
+
+    private fun record(
+        date: String,
+        screenHours: Int,
+        stress: Int,
+        sleepMinutes: Int = 420
+    ): DailyWellbeingRecord = DailyWellbeingRecord(
+        dateKey = date,
+        screenTimeMillis = screenHours.toLong() * 60L * 60L * 1000L,
+        stressLevel = stress,
+        sleepMinutes = sleepMinutes,
+        sleepQuality = 3
+    )
+}

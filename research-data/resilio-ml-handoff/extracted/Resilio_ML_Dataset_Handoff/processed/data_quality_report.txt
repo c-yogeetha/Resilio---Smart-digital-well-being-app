@@ -1,0 +1,62 @@
+RESILIO — KAGGLE DATA QUALITY AND PREPARATION REPORT
+==========================================================
+Input file: sleep_mobile_stress_dataset_15000.csv
+Input SHA-256: 8f70397ca5f47d2c27a028ddcb803951c7a733205cb0a5ad57dc43d476942505
+Raw rows: 15000
+Raw columns: 13
+Missing cells in source columns: 0
+Exact duplicate records (ignoring user_id): 0
+Duplicate user_id values: 0
+Rows removed for missing/invalid values: 0
+Clean rows retained: 15000
+
+NUMERIC RANGE CHECKS (MIN TO MAX AFTER CLEANING)
+age: 18.0 to 59.0
+daily_screen_time_hours: 1.0 to 10.0
+phone_usage_before_sleep_minutes: 0.0 to 119.0
+sleep_duration_hours: 4.0 to 9.0
+sleep_quality_score: 1.0 to 10.0
+stress_level: 1.0 to 10.0
+caffeine_intake_cups: 0.0 to 4.0
+physical_activity_minutes: 0.0 to 119.0
+notifications_received_per_day: 20.0 to 299.0
+mental_fatigue_score: 1.0 to 10.0
+
+CATEGORY COUNTS
+Gender:
+  Male: 7234
+  Female: 7181
+  Other: 585
+Occupation:
+  Manager: 1962
+  Doctor: 1922
+  Software Engineer: 1917
+  Freelancer: 1891
+  Student: 1861
+  Researcher: 1837
+  Designer: 1813
+  Teacher: 1797
+
+MODEL TABLE
+- Target (y): stress_level (continuous score, 1–10).
+- Predictors (X): age, gender, screen_time_hrs, sleep_hrs, activity_min_day.
+- source is provenance metadata only; do not use it as a predictor.
+- user_id is not included in the model table.
+- Exclude mental_fatigue_score, derived flags/categories, and identifiers.
+- The 500-row file is a deterministic occupation-proportional subset for quick development.
+- The full model table contains every retained Kaggle record and should be preferred for training. Verify each candidate predictor is available from the Android app before integration.
+
+CAVEATS
+- The source dataset is described as 15,000 synthetic observations in an independent project.
+- Treat it as synthetic development data, not real participants or clinical evidence.
+- Do not claim that screen time causes stress or that the model diagnoses mental-health conditions.
+- Kaggle phone_usage_before_sleep_minutes is not equivalent to phone use after 11 PM.
+- Kaggle sleep_quality_score uses a 1–10 scale; the primary survey's sleep_quality uses 1–5.
+- Fit imputers, encoders, scalers and feature selection on training folds only.
+- Use a held-out test set; compare with DummyRegressor(strategy='mean').
+- Report MAE, RMSE and R² for regression, and disclose the synthetic-data limitation.
+
+OUTPUTS
+- kaggle_cleaned_full.csv: cleaned source columns, retaining user_id only for audit/traceability.
+- kaggle_model_train_full.csv: all clean records, candidate predictor columns + target + source metadata.
+- kaggle_model_dev_500.csv: smaller deterministic subset for quick tests.
