@@ -275,7 +275,7 @@ private fun AiAdvisorCard(result: WellbeingAdvisorResult) {
                 }
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("RESILIO ADVISOR", color = scheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("RESILIO AI ADVISOR", color = scheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     Text("Personal patterns · on-device", color = scheme.onSurfaceVariant, fontSize = 10.sp)
                 }
                 Surface(color = scheme.surface.copy(alpha = 0.78f), shape = RoundedCornerShape(30.dp)) {
