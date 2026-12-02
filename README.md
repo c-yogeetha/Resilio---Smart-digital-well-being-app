@@ -10,6 +10,7 @@ Resilio is an offline-first Android application that helps a user understand dai
 - [SQLite database guide: schema, inspection and SQL queries](docs/DATABASE_GUIDE.md)
 - [Data provenance, external sources and dataset dates](docs/DATA_PROVENANCE.md)
 - [Repository structure](docs/PROJECT_STRUCTURE.md)
+- [Expressive UI design and component mapping](docs/UI_DESIGN_GUIDE.md)
 - [Web scraper status](docs/WEB_SCRAPER_STATUS.md)
 
 ## Features and user flow
@@ -30,13 +31,18 @@ Resilio is an offline-first Android application that helps a user understand dai
 
 ### Insights
 - Shows rolling recent averages for screen time, self-reported sleep, stress and sleep quality.
+- Offers Daily, Weekly and Monthly chart ranges; monthly charts aggregate recorded days into up-to-five seven-day groups.
+- Retains up to 30 days of chart history while keeping personal pattern summaries/recommendations on the latest 14 days and the personal baseline on its configured 14-day window.
 - Compares higher- and lower-screen-time days when at least four matched days are available.
-- Shows data-coverage counts, trends, personal-baseline comparisons and recommendations.
+- Shows collection coverage, trends, personal-baseline comparisons and recommendations.
+- Uses a prominent on-device advisor card while clearly distinguishing the Kotlin rule engine from the separate experimental ML model.
 - Clearly treats patterns as associations rather than causal claims.
 
 ### To-do and Focus Session
 - Supports editable daily practices and user-created focus tasks.
-- Tasks can be scheduled, started, completed or deleted.
+- Tasks can be scheduled, started, completed or deleted; scheduled tasks expose a Start action when their time arrives.
+- Completed practice/task labels animate with a spring and strikethrough; rows reveal a delete action on swipe.
+- Completion supports a five-second undo affordance.
 - Focus duration is configurable from 1 to 60 minutes (25 minutes by default).
 - Focus-session completion can mark the linked `focused_session` practice complete.
 - Focus-session notifications/alarms support task completion reminders.
@@ -46,8 +52,8 @@ Resilio is an offline-first Android application that helps a user understand dai
 | Area | Technology / Android API | Purpose |
 |---|---|---|
 | Language | Kotlin | Application and domain logic |
-| UI | Jetpack Compose | Declarative, state-driven screens |
-| Components/theme | Material 3 | UI components and purple/dark theme |
+| UI | Jetpack Compose | Declarative, state-driven native Android screens |
+| Components/theme | Material 3 + expressive Compose components | Spring motion, swipe actions, purple/black surfaces and animated analytics |
 | Device usage | `UsageStatsManager`, `UsageEvents` | Screen-time and app foreground event collection |
 | Local persistence | SQLite via `SQLiteOpenHelper` | Check-ins, usage summaries, late-night review, habits and tasks |
 | Background scheduling | `AlarmManager`, `BroadcastReceiver` | Morning review and focus-session notifications |
@@ -70,6 +76,8 @@ Key files:
 | `ui/screens/LateNightUsageScreen.kt` | Late-night app review UI |
 | `ui/screens/InsightScreens.kt` | Insights, baseline presentation, practices and task UI |
 | `ui/components/FocusSessionCard.kt` | Focus-session UI components |
+| `ui/components/DashboardBento.kt` | Home screen's responsive bento-style metric layout |
+| `ui/components/ExpressiveComponents.kt` | Particle chart, spring check, swipe reveal, schedule nudge, undo fuse, segmented selector and animated counters |
 | `data/UsageStatsRepository.kt` | Android Usage Access checks, usage event aggregation and daily usage collection |
 | `data/LateNightUsage.kt` | 10:30 PM–5:00 AM aggregation, app classification defaults and review scheduling |
 | `data/ResilioDatabase.kt` | SQLite schema and CRUD operations |

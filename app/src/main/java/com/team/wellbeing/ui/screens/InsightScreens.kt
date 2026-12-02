@@ -27,16 +27,22 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import com.team.wellbeing.ai.Status as AdvisorStatus
 import com.team.wellbeing.ai.WellbeingAdvisorResult
 import com.team.wellbeing.baseline.BaselineComparisonStatus
@@ -56,6 +62,14 @@ import com.team.wellbeing.data.UsageStatsRepository
 import com.team.wellbeing.data.formatSleepDuration
 import com.team.wellbeing.data.recentCheckInRecords
 import com.team.wellbeing.ui.components.FocusSessionCard
+import com.team.wellbeing.ui.components.AnimatedCounter
+import com.team.wellbeing.ui.components.DodgeScheduleBadge
+import com.team.wellbeing.ui.components.FuseUndoBar
+import com.team.wellbeing.ui.components.ParticleBarChart
+import com.team.wellbeing.ui.components.ParticleBarDatum
+import com.team.wellbeing.ui.components.RubberSegmentedControl
+import com.team.wellbeing.ui.components.SpringCheckRow
+import com.team.wellbeing.ui.components.SwipeRevealRow
 import com.team.wellbeing.ui.components.ResilioBlack
 import com.team.wellbeing.ui.components.ResilioLavender
 import com.team.wellbeing.ui.components.ResilioMuted
@@ -63,6 +77,10 @@ import com.team.wellbeing.ui.components.ResilioPanel
 import com.team.wellbeing.ui.components.ResilioPanelAlt
 import com.team.wellbeing.ui.components.ResilioPurple
 import com.team.wellbeing.ui.components.ResilioWhite
+
+private enum class AnalyticsRange(val label: String) {
+    DAILY("Daily"), WEEKLY("Weekly"), MONTHLY("Monthly")
+}
 
 @Composable
 internal fun InsightsScreen(
@@ -73,6 +91,7 @@ internal fun InsightsScreen(
     modifier: Modifier = Modifier
 ) {
     var showAllLogs by remember { mutableStateOf(false) }
+    var selectedRangeIndex by rememberSaveable { mutableIntStateOf(1) }
     Column(
         modifier
             .fillMaxSize()
@@ -86,7 +105,7 @@ internal fun InsightsScreen(
         Text("Insights", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Text(
-            "A rolling view of the last 14 days recorded on this device.",
+            "Your charts can show a day, week or month. Pattern comparisons and recommendations use the latest 14 days.",
             color = ResilioMuted,
             fontSize = 12.sp
         )
@@ -97,14 +116,21 @@ internal fun InsightsScreen(
         Spacer(Modifier.height(22.dp))
         Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                Text("YOUR DATA COVERAGE", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("30-DAY COLLECTION COVERAGE", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(12.dp))
+                CoverageRow("Completed usage days", usageCoverage?.observedCompletedDays ?: insights.screenTimeDays)
+                CoverageRow("Days without verified totals", usageCoverage?.missingDateKeys?.size ?: 0)
+                Spacer(Modifier.height(9.dp))
+                androidx.compose.material3.HorizontalDivider(color = ResilioPanelAlt)
+                Spacer(Modifier.height(10.dp))
+                Text("14-DAY PERSONAL ANALYSIS", color = ResilioLavender, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Spacer(Modifier.height(7.dp))
                 CoverageRow("Screen-time days", insights.screenTimeDays)
                 CoverageRow("Daily check-ins", insights.checkInDays)
                 CoverageRow("Matched days", insights.matchedDays)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Matched days contain both a screen-time total and a stress check-in. Comparisons need at least four matched days.",
+                    "Matched days contain both a screen-time total and a stress check-in. Pattern comparisons need at least four matched days. Missing dates are not counted as zero.",
                     color = ResilioMuted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
@@ -136,10 +162,19 @@ internal fun InsightsScreen(
         )
 
         Spacer(Modifier.height(20.dp))
-        WeeklyScreenTimeChart(insights.records)
+        Text("ANALYSIS WINDOW", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Spacer(Modifier.height(9.dp))
+        RubberSegmentedControl(
+            options = AnalyticsRange.entries.map { it.label },
+            selectedIndex = selectedRangeIndex,
+            onSelectionChange = { selectedRangeIndex = it.coerceIn(0, AnalyticsRange.entries.lastIndex) }
+        )
 
         Spacer(Modifier.height(14.dp))
-        CheckInTrendChart(insights.records)
+        WeeklyScreenTimeChart(insights.records, selectedRangeIndex)
+
+        Spacer(Modifier.height(14.dp))
+        CheckInTrendChart(insights.records, selectedRangeIndex)
 
         Spacer(Modifier.height(18.dp))
         Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
@@ -216,62 +251,118 @@ private fun DailyLogCard(record: com.team.wellbeing.data.DailyWellbeingRecord) {
 private fun AiAdvisorCard(result: WellbeingAdvisorResult) {
     val advice = result.advice
     val recommendation = advice.recommendation
+    val hasAdvice = recommendation != null && advice.status != AdvisorStatus.INSUFFICIENT_DATA
+
     Surface(
         modifier = Modifier.testTag("resilio-ai-advisor-card"),
         color = ResilioPanelAlt,
-        shape = RoundedCornerShape(20.dp)
+        shape = RoundedCornerShape(26.dp)
     ) {
-        Column(Modifier.fillMaxWidth().padding(18.dp)) {
-            Text("RESILIO AI ADVISOR", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-            Spacer(Modifier.height(7.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color(0xFF442B64), Color(0xFF241A34), Color(0xFF17131F))
+                    )
+                )
+                .padding(19.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Surface(color = Color(0xFFB68CFF).copy(alpha = 0.15f), shape = RoundedCornerShape(12.dp)) {
+                    Text("✦", Modifier.padding(horizontal = 11.dp, vertical = 8.dp), color = ResilioLavender, fontSize = 18.sp)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("RESILIO AI ADVISOR", color = ResilioWhite, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
+                    Spacer(Modifier.height(2.dp))
+                    Text("Personal patterns · on-device", color = Color(0xFFD0C0E3), fontSize = 9.sp)
+                }
+                Surface(color = Color(0xFF17131F).copy(alpha = 0.75f), shape = RoundedCornerShape(30.dp)) {
+                    Text(
+                        if (hasAdvice) "INSIGHT READY" else "BUILDING BASELINE",
+                        Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        color = ResilioLavender,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(19.dp))
             Text(
                 if (advice.status == AdvisorStatus.INSUFFICIENT_DATA) "More information needed" else "Your next step",
                 color = ResilioWhite,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 23.sp,
+                fontWeight = FontWeight.ExtraBold
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(5.dp))
             Text(
-                result.dateKey?.let { "Based on your latest saved record · ${formatDateLabel(it)}" }
-                    ?: "No saved record is available yet",
-                color = ResilioMuted,
+                result.dateKey?.let { "Using your latest saved check-in · ${formatDateLabel(it)}" }
+                    ?: "Your advisor is ready when your first check-in is saved",
+                color = Color(0xFFC3B4D4),
                 fontSize = 10.sp
             )
+
             val usageContext = when (result.usageObservationStatus) {
                 com.team.wellbeing.data.UsageObservationStatus.PARTIAL -> "Today's screen-time total is still accumulating."
-                com.team.wellbeing.data.UsageObservationStatus.COMPLETE -> "Screen time is from a completed-day usage record."
+                com.team.wellbeing.data.UsageObservationStatus.COMPLETE -> "Screen time comes from a completed-day usage record."
                 com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED -> "Older unverified screen-time totals are excluded from this advice."
                 null -> "No verified screen-time total is available for this record."
             }
-            Spacer(Modifier.height(4.dp))
-            Text(usageContext, color = ResilioMuted, fontSize = 9.sp)
             Spacer(Modifier.height(13.dp))
-            if (recommendation != null) {
-                Text(recommendation.action, color = ResilioWhite, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp)
-                Spacer(Modifier.height(8.dp))
-                Text(recommendation.explanation, color = ResilioMuted, fontSize = 11.sp, lineHeight = 17.sp)
+            Surface(color = Color(0xFF100D18).copy(alpha = 0.72f), shape = RoundedCornerShape(15.dp)) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).background(ResilioPurple, RoundedCornerShape(50)))
+                    Spacer(Modifier.width(9.dp))
+                    Text(usageContext, color = Color(0xFFD7C9E6), fontSize = 10.sp, lineHeight = 15.sp)
+                }
             }
+
+            Spacer(Modifier.height(15.dp))
+            if (recommendation != null) {
+                Text(recommendation.action, color = ResilioWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 22.sp)
+                Spacer(Modifier.height(7.dp))
+                Text(recommendation.explanation, color = Color(0xFFD0C2DE), fontSize = 11.sp, lineHeight = 17.sp)
+            } else {
+                Text(
+                    "Keep logging your own screen time, sleep and stress check-ins. The advisor will use those entries when enough information is available.",
+                    color = ResilioWhite,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp
+                )
+            }
+
             if (advice.insights.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                advice.insights.forEach { insight ->
-                    Text("• $insight", color = ResilioLavender, fontSize = 11.sp, lineHeight = 17.sp)
-                    Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(15.dp))
+                Text("SIGNALS BEHIND THIS", color = ResilioLavender, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Spacer(Modifier.height(7.dp))
+                advice.insights.take(3).forEach { insight ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = androidx.compose.ui.Alignment.Top) {
+                        Text("•", color = ResilioLavender, fontSize = 12.sp)
+                        Spacer(Modifier.width(7.dp))
+                        Text(insight, color = Color(0xFFE4D9F0), fontSize = 10.sp, lineHeight = 15.sp)
+                    }
                 }
             }
             if (advice.missingInputs.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
-                    "Not recorded: ${advice.missingInputs.joinToString()}. Add the optional check-in details and keep Usage Access enabled to give the advisor more context.",
-                    color = ResilioMuted,
-                    fontSize = 10.sp,
-                    lineHeight = 15.sp
+                    "Not recorded yet: ${advice.missingInputs.joinToString()}. Adding these optional check-in details can give the advisor more context.",
+                    color = Color(0xFFB9A9CA),
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp
                 )
             }
-            Spacer(Modifier.height(12.dp))
-            Text(advice.disclaimer, color = ResilioMuted, fontSize = 9.sp, lineHeight = 14.sp)
+
+            Spacer(Modifier.height(15.dp))
+            androidx.compose.material3.HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+            Spacer(Modifier.height(9.dp))
+            Text(advice.disclaimer, color = Color(0xFFB9A9CA), fontSize = 9.sp, lineHeight = 14.sp)
             Text(
                 "Uses local, project-defined rules. It does not diagnose, prove causes or predict future stress.",
-                color = ResilioMuted,
+                color = Color(0xFFB9A9CA),
                 fontSize = 9.sp,
                 lineHeight = 14.sp
             )
@@ -280,54 +371,111 @@ private fun AiAdvisorCard(result: WellbeingAdvisorResult) {
 }
 
 @Composable
-private fun WeeklyScreenTimeChart(records: List<com.team.wellbeing.data.DailyWellbeingRecord>) {
-    val days = records.filter { it.screenTimeMillis != null }
-        .sortedByDescending { it.dateKey }.take(7).reversed()
+private fun WeeklyScreenTimeChart(
+    records: List<com.team.wellbeing.data.DailyWellbeingRecord>,
+    rangeIndex: Int
+) {
+    val days = records.filter { it.screenTimeMillis != null }.sortedBy { it.dateKey }
+    val points = when (rangeIndex) {
+        0 -> days.takeLast(1).map { ParticleBarDatum("Latest", it.screenTimeMillis ?: 0L) }
+        2 -> days.takeLast(30).chunked(7).mapIndexed { index, group ->
+            ParticleBarDatum("W${index + 1}", group.mapNotNull { it.screenTimeMillis }.average().toLong())
+        }
+        else -> days.takeLast(7).map { ParticleBarDatum(it.dateKey.takeLast(2), it.screenTimeMillis ?: 0L) }
+    }
+    val summary = when (rangeIndex) {
+        0 -> points.lastOrNull()?.value?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
+        2 -> days.takeLast(30).mapNotNull { it.screenTimeMillis }.takeIf { it.isNotEmpty() }
+            ?.average()?.toLong()?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
+        else -> points.map { it.value }.takeIf { it.isNotEmpty() }
+            ?.average()?.toLong()?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
+    }
+    val rangeDescription = when (rangeIndex) {
+        0 -> "Most recent recorded day"
+        2 -> "Average daily screen time by 7-day group"
+        else -> "Daily totals across the last seven recorded days"
+    }
 
-    Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
+    Surface(color = ResilioPanel, shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
-            Text("SCREEN-TIME TREND", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-            Spacer(Modifier.height(4.dp))
-            Text("Your last ${days.size} recorded days", color = ResilioMuted, fontSize = 10.sp)
-            Spacer(Modifier.height(16.dp))
-            if (days.isEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("SCREEN-TIME RHYTHM", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(rangeDescription, color = ResilioMuted, fontSize = 10.sp)
+                }
+                Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                    Text(summary, color = ResilioWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(if (rangeIndex == 0) "latest" else "daily average", color = ResilioMuted, fontSize = 8.sp)
+                }
+            }
+            Spacer(Modifier.height(17.dp))
+            if (points.isEmpty()) {
                 Text("Your screen-time trend will appear after Usage Access records a daily total.", color = ResilioMuted, fontSize = 11.sp, lineHeight = 17.sp)
             } else {
-                val maxMillis = days.maxOf { it.screenTimeMillis ?: 0L }.coerceAtLeast(1L)
-                Row(Modifier.fillMaxWidth().height(142.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
-                    days.forEach { day ->
-                        val millis = day.screenTimeMillis ?: 0L
-                        val fraction = (millis.toFloat() / maxMillis).coerceIn(0.04f, 1f)
-                        Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                            Text(UsageStatsRepository.formatDuration(millis), color = ResilioMuted, fontSize = 8.sp, maxLines = 1)
-                            Spacer(Modifier.height(5.dp))
-                            Box(Modifier.width(22.dp).height(88.dp).background(ResilioPanelAlt, RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
-                                Box(Modifier.fillMaxWidth().fillMaxHeight(fraction).background(ResilioPurple, RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp)))
-                            }
-                            Spacer(Modifier.height(7.dp))
-                            Text(day.dateKey.takeLast(5), color = ResilioMuted, fontSize = 8.sp, maxLines = 1)
-                        }
-                    }
-                }
+                ParticleBarChart(points, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(10.dp))
-                Text("Bars compare your recorded daily totals; they are not a target or limit.", color = ResilioMuted, fontSize = 9.sp, lineHeight = 14.sp)
+                Text(
+                    if (rangeIndex == 2) "Each dot stack is the average of up to seven recorded days. Missing dates are not treated as zero."
+                    else "Particle bars represent recorded daily foreground totals. They are descriptive, not a target or limit.",
+                    color = ResilioMuted,
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp
+                )
             }
         }
     }
 }
 
+private data class CheckInChartPoint(
+    val label: String,
+    val sleepMinutes: Int?,
+    val stress: Float?
+)
+
 @Composable
-private fun CheckInTrendChart(records: List<com.team.wellbeing.data.DailyWellbeingRecord>) {
-    val days = recentCheckInRecords(records)
+private fun CheckInTrendChart(
+    records: List<com.team.wellbeing.data.DailyWellbeingRecord>,
+    rangeIndex: Int
+) {
+    val checkIns = records.filter {
+        it.sleepMinutes != null || it.stressLevel != null
+    }.sortedBy { it.dateKey }.takeLast(if (rangeIndex == 0) 1 else if (rangeIndex == 1) 7 else 30)
 
-    Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
+    val points = if (rangeIndex == 2) {
+        checkIns.chunked(7).mapIndexed { index, group ->
+            CheckInChartPoint(
+                label = "W${index + 1}",
+                sleepMinutes = group.mapNotNull { it.sleepMinutes }.takeIf { it.isNotEmpty() }?.average()?.toInt(),
+                stress = group.mapNotNull { it.stressLevel }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+            )
+        }
+    } else {
+        checkIns.map { record ->
+            CheckInChartPoint(
+                label = if (rangeIndex == 0) "Latest" else record.dateKey.takeLast(2),
+                sleepMinutes = record.sleepMinutes,
+                stress = record.stressLevel?.toFloat()
+            )
+        }
+    }
+
+    Surface(color = ResilioPanel, shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
-            Text("SLEEP & STRESS TREND", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Text("SLEEP & STRESS", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             Spacer(Modifier.height(4.dp))
-            Text("Your last ${days.size} check-in days", color = ResilioMuted, fontSize = 10.sp)
-            Spacer(Modifier.height(14.dp))
+            Text(
+                when (rangeIndex) {
+                    0 -> "Most recent saved check-in"
+                    2 -> "Averages per group of up to seven check-in days"
+                    else -> "Your last seven check-in days"
+                },
+                color = ResilioMuted,
+                fontSize = 10.sp
+            )
+            Spacer(Modifier.height(15.dp))
 
-            if (days.isEmpty()) {
+            if (points.isEmpty()) {
                 Text(
                     "Your sleep and stress trend will appear after you save a daily check-in.",
                     color = ResilioMuted,
@@ -335,38 +483,29 @@ private fun CheckInTrendChart(records: List<com.team.wellbeing.data.DailyWellbei
                     lineHeight = 17.sp
                 )
             } else {
-                days.forEach { day ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                    ) {
-                        Text(
-                            day.dateKey.takeLast(5),
-                            modifier = Modifier.width(42.dp),
-                            color = ResilioMuted,
-                            fontSize = 9.sp
-                        )
+                points.forEach { point ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(point.label, modifier = Modifier.width(38.dp), color = ResilioMuted, fontSize = 9.sp)
                         Column(Modifier.weight(1f)) {
                             TrendMetricRow(
                                 label = "Sleep",
-                                value = day.sleepMinutes?.let { formatSleepDuration(it) } ?: "—",
-                                fraction = day.sleepMinutes?.let { (it / (12f * 60f)).coerceIn(0f, 1f) },
+                                value = point.sleepMinutes?.let { formatSleepDuration(it) } ?: "—",
+                                fraction = point.sleepMinutes?.let { (it / (12f * 60f)).coerceIn(0f, 1f) },
                                 barColor = ResilioPurple
                             )
                             Spacer(Modifier.height(5.dp))
                             TrendMetricRow(
                                 label = "Stress",
-                                value = day.stressLevel?.let { "$it/10" } ?: "—",
-                                fraction = day.stressLevel?.let { (it / 10f).coerceIn(0f, 1f) },
+                                value = point.stress?.let { "%.1f/10".format(java.util.Locale.getDefault(), it) } ?: "—",
+                                fraction = point.stress?.let { (it / 10f).coerceIn(0f, 1f) },
                                 barColor = ResilioLavender
                             )
                         }
                     }
                     Spacer(Modifier.height(11.dp))
                 }
-                Spacer(Modifier.height(2.dp))
                 Text(
-                    "Sleep bars use a 0–12 hour scale. Stress is your self-reported 1–10 rating; these values are not predictions.",
+                    "Sleep bars use a 0–12 hour scale. Stress is your own 1–10 rating; Resilio does not infer a missing value.",
                     color = ResilioMuted,
                     fontSize = 9.sp,
                     lineHeight = 14.sp
@@ -409,6 +548,12 @@ private fun TrendMetricRow(
     }
 }
 
+private data class UndoAction(
+    val key: String,
+    val message: String,
+    val restore: () -> Unit
+)
+
 @Composable
 internal fun HabitsScreen(
     insights: WellbeingInsights,
@@ -432,33 +577,66 @@ internal fun HabitsScreen(
     var showAdd by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var duration by remember { mutableStateOf("25") }
+    var wallClockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var pendingUndo by remember { mutableStateOf<UndoAction?>(null) }
     val context = LocalContext.current
     val visibleHabits = habits.filterNot { it.id == "focused_session" }
     val completedCount = visibleHabits.count { completedHabitIds.contains(it.id) } + focusTasks.count { it.isCompleted }
     val totalCount = visibleHabits.size + focusTasks.size
 
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            wallClockNow = System.currentTimeMillis()
+        }
+    }
+
     Column(modifier.fillMaxSize().background(ResilioBlack).verticalScroll(rememberScrollState()).padding(20.dp)) {
         Spacer(Modifier.height(18.dp))
-        Text("PLAN YOUR DAY", color = ResilioPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text("YOUR DAY, WITH INTENTION", color = ResilioPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         Spacer(Modifier.height(8.dp))
-        Text("Your to-do list", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Make space for focus.", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("Keep practices, study tasks and focus sessions together. Start now, schedule a session, or save it for later.", color = ResilioMuted, fontSize = 12.sp)
+        Text("Practices, planned tasks and focus sessions — all in one calm workspace.", color = ResilioMuted, fontSize = 12.sp, lineHeight = 18.sp)
+
         Spacer(Modifier.height(18.dp))
-        Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("TODAY'S PROGRESS", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("$completedCount / $totalCount", color = ResilioWhite, fontWeight = FontWeight.Bold)
+        Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(23.dp)) {
+            Column(Modifier.fillMaxWidth().padding(17.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("TODAY'S MOMENTUM", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+                            AnimatedCounter(completedCount, color = ResilioWhite, fontSize = 28.sp)
+                            Text(" / $totalCount done", color = ResilioMuted, fontSize = 11.sp, modifier = Modifier.padding(start = 5.dp, bottom = 4.dp))
+                        }
+                    }
+                    Surface(color = Color(0xFF39274F), shape = RoundedCornerShape(14.dp)) {
+                        Text(
+                            if (totalCount > 0 && completedCount == totalCount) "ALL CLEAR" else "KEEP GOING",
+                            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            color = ResilioLavender,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp
+                        )
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(11.dp))
+                val progress = if (totalCount == 0) 0f else completedCount.toFloat() / totalCount.toFloat()
                 Box(Modifier.fillMaxWidth().height(8.dp).background(ResilioPanel, RoundedCornerShape(50))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(if (totalCount == 0) 0f else completedCount.toFloat() / totalCount)
-                        .background(ResilioPurple, RoundedCornerShape(50)))
+                    Box(
+                        Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(ResilioPurple, ResilioLavender)),
+                                RoundedCornerShape(50)
+                            )
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+
+        Spacer(Modifier.height(15.dp))
         FocusSessionCard(
             remainingMillis = focusRemainingMillis,
             durationMinutes = focusDurationMinutes,
@@ -467,67 +645,133 @@ internal fun HabitsScreen(
             onToggle = onFocusToggle,
             onReset = onFocusReset
         )
-        Spacer(Modifier.height(18.dp))
+
+        Spacer(Modifier.height(19.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("ALL TASKS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-            Spacer(Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text("DAILY PRACTICES", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                Text("Small things that add up", color = ResilioWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
             TextButton(onClick = { showAdd = true }) {
                 Icon(Icons.Outlined.Add, null, tint = ResilioLavender)
                 Text("Add to-do", color = ResilioLavender)
             }
         }
+        Spacer(Modifier.height(8.dp))
 
         visibleHabits.forEach { habit ->
             val done = completedHabitIds.contains(habit.id)
-            Surface(color = ResilioPanel, shape = RoundedCornerShape(16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(checked = done, onCheckedChange = { onHabitCheckedChange(habit.id, it) },
-                        colors = CheckboxDefaults.colors(checkedColor = ResilioPurple, uncheckedColor = ResilioMuted))
-                    Column(Modifier.weight(1f)) {
-                        Text(habit.title, color = if (done) ResilioMuted else ResilioWhite, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text(habit.suggestedDuration, color = ResilioLavender, fontSize = 10.sp)
-                    }
-                    TextButton(onClick = { onAddFocusTask(habit.title, -1L, duration.toIntOrNull()?.coerceIn(1, 60) ?: 10) }, enabled = !done) {
-                        Text("Focus", color = ResilioLavender)
-                    }
-                    if (!habit.isFocusLinked) IconButton(onClick = { onDeleteHabit(habit.id) }) {
-                        Icon(Icons.Outlined.Delete, "Delete practice", tint = ResilioMuted)
+            SwipeRevealRow(onDelete = { onDeleteHabit(habit.id) }) {
+                Surface(color = ResilioPanel, shape = RoundedCornerShape(18.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        SpringCheckRow(
+                            title = habit.title,
+                            supportingText = habit.suggestedDuration,
+                            checked = done,
+                            onCheckedChange = { checked ->
+                                onHabitCheckedChange(habit.id, checked)
+                                pendingUndo = if (checked) UndoAction("habit:${habit.id}", "Practice completed") {
+                                    onHabitCheckedChange(habit.id, false)
+                                } else null
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { onAddFocusTask(habit.title, -1L, duration.toIntOrNull()?.coerceIn(1, 60) ?: 10) },
+                            enabled = !done
+                        ) {
+                            Text("Focus", color = ResilioLavender, fontSize = 11.sp)
+                        }
+                        Spacer(Modifier.width(5.dp))
                     }
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
+
+        Spacer(Modifier.height(17.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("FOCUS TASKS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                Text("Now, scheduled or later", color = ResilioWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = { showAdd = true }) {
+                Icon(Icons.Outlined.Add, null, tint = ResilioLavender)
+                Text("New", color = ResilioLavender)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
 
         focusTasks.forEach { task ->
-            Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(checked = task.isCompleted, onCheckedChange = { onToggleFocusTask(task.id, it) },
-                        colors = CheckboxDefaults.colors(checkedColor = ResilioPurple, uncheckedColor = ResilioMuted))
-                    Column(Modifier.weight(1f)) {
-                        Text(task.title, color = if (task.isCompleted) ResilioMuted else ResilioWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        val scheduleLabel = when {
-                            task.sessionCompletedAtMillis != null -> "Completed"
-                            task.sessionStartedAtMillis != null -> "Focus session in progress"
-                            task.scheduledAtMillis != null -> "Scheduled · ${SimpleDateFormat("EEE, d MMM · h:mm a", Locale.getDefault()).format(task.scheduledAtMillis)}"
-                            else -> "Later · ${task.durationMinutes} min timer"
+            val isFutureScheduled = task.scheduledAtMillis?.let { it > wallClockNow } == true
+            val isReadyToStart = !task.isCompleted && task.sessionStartedAtMillis == null && !isFutureScheduled
+            val scheduleLabel = when {
+                task.sessionCompletedAtMillis != null || task.isCompleted -> "Completed"
+                task.sessionStartedAtMillis != null -> "Focus session in progress"
+                task.scheduledAtMillis != null && isFutureScheduled -> "Scheduled · ${SimpleDateFormat("EEE, d MMM · h:mm a", Locale.getDefault()).format(task.scheduledAtMillis)}"
+                task.scheduledAtMillis != null -> "Ready now · ${task.durationMinutes} min"
+                else -> "Saved for later · ${task.durationMinutes} min"
+            }
+
+            SwipeRevealRow(onDelete = { onDeleteFocusTask(task.id) }) {
+                Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            SpringCheckRow(
+                                title = task.title,
+                                supportingText = "${task.durationMinutes} min focus block",
+                                checked = task.isCompleted,
+                                onCheckedChange = { checked ->
+                                    onToggleFocusTask(task.id, checked)
+                                    pendingUndo = if (checked) UndoAction("task:${task.id}", "Task marked complete") {
+                                        onToggleFocusTask(task.id, false)
+                                    } else null
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isReadyToStart) {
+                                TextButton(onClick = { onStartFocusTask(task.id) }) {
+                                    Text("Start", color = ResilioLavender, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                }
+                            }
                         }
-                        Text(scheduleLabel, color = ResilioLavender, fontSize = 9.sp)
-                    }
-                    if (!task.isCompleted && task.sessionStartedAtMillis == null && task.scheduledAtMillis == null) {
-                        TextButton(onClick = { onStartFocusTask(task.id) }) { Text("Start", color = ResilioLavender) }
-                    }
-                    IconButton(onClick = { onDeleteFocusTask(task.id) }) {
-                        Icon(Icons.Outlined.Delete, "Delete task", tint = ResilioMuted)
+                        Row(Modifier.fillMaxWidth().padding(start = 38.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            DodgeScheduleBadge(scheduleLabel, isScheduledForLater = isFutureScheduled)
+                            Spacer(Modifier.weight(1f))
+                            if (!task.isCompleted && task.sessionStartedAtMillis == null && !isFutureScheduled && task.scheduledAtMillis == null) {
+                                Text("Swipe to manage", color = ResilioMuted, fontSize = 8.sp)
+                            }
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
-        if (totalCount == 0) Text("Your list is empty. Add a task or practice to get started.", color = ResilioMuted, fontSize = 12.sp)
 
-        Spacer(Modifier.height(18.dp))
-        Text("SUGGESTED FROM YOUR RECENT CHECK-INS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
+        if (totalCount == 0) {
+            Surface(color = ResilioPanel, shape = RoundedCornerShape(17.dp)) {
+                Text("Your list is clear. Add one small task to get started.", Modifier.padding(16.dp), color = ResilioMuted, fontSize = 12.sp)
+            }
+        }
+
+        pendingUndo?.let { undo ->
+            Spacer(Modifier.height(8.dp))
+            FuseUndoBar(
+                key = undo.key,
+                message = undo.message,
+                onUndo = {
+                    undo.restore()
+                    pendingUndo = null
+                },
+                onFinished = {
+                    if (pendingUndo?.key == undo.key) pendingUndo = null
+                }
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Text("A GENTLE NUDGE", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Spacer(Modifier.height(9.dp))
         insights.recommendations.forEachIndexed { index, recommendation ->
             RecommendationCard(recommendation, index + 1)
             Spacer(Modifier.height(12.dp))
@@ -536,20 +780,32 @@ internal fun HabitsScreen(
     }
 
     if (showAdd) AlertDialog(
-        onDismissRequest = { showAdd = false }, containerColor = ResilioPanelAlt,
+        onDismissRequest = { showAdd = false },
+        containerColor = ResilioPanelAlt,
         title = { Text("Add a to-do", color = ResilioWhite) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("What do you want to do?") }, singleLine = true, modifier = Modifier.testTag("focus-task-input"))
-                OutlinedTextField(value = duration, onValueChange = { value -> if (value.length <= 2 && value.all(Char::isDigit)) duration = value },
-                    label = { Text("Timer length (1–60 minutes)") }, singleLine = true)
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("What do you want to do?") },
+                    singleLine = true,
+                    modifier = Modifier.testTag("focus-task-input")
+                )
+                OutlinedTextField(
+                    value = duration,
+                    onValueChange = { value -> if (value.length <= 2 && value.all(Char::isDigit)) duration = value },
+                    label = { Text("Timer length (1–60 minutes)") },
+                    singleLine = true
+                )
                 Text("Choose when you want to work on it.", color = ResilioMuted, fontSize = 11.sp)
             }
         },
         confirmButton = {
             TextButton(enabled = title.isNotBlank(), onClick = {
                 onAddFocusTask(title.trim(), -1L, duration.toIntOrNull()?.coerceIn(1, 60) ?: 25)
-                title = ""; showAdd = false
+                title = ""
+                showAdd = false
             }) { Text("Start now", color = ResilioLavender) }
         },
         dismissButton = {
@@ -560,14 +816,20 @@ internal fun HabitsScreen(
                     DatePickerDialog(context, { _, year, month, day ->
                         TimePickerDialog(context, { _, hour, minute ->
                             val startAt = Calendar.getInstance().apply {
-                                set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
-                                set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                                set(Calendar.YEAR, year)
+                                set(Calendar.MONTH, month)
+                                set(Calendar.DAY_OF_MONTH, day)
+                                set(Calendar.HOUR_OF_DAY, hour)
+                                set(Calendar.MINUTE, minute)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
                             }.timeInMillis
                             if (startAt <= System.currentTimeMillis()) {
                                 Toast.makeText(context, "Choose a future time.", Toast.LENGTH_LONG).show()
                             } else {
                                 onAddFocusTask(title.trim(), startAt, duration.toIntOrNull()?.coerceIn(1, 60) ?: 25)
-                                title = ""; showAdd = false
+                                title = ""
+                                showAdd = false
                             }
                         }, selected.get(Calendar.HOUR_OF_DAY), selected.get(Calendar.MINUTE), false).show()
                     }, selected.get(Calendar.YEAR), selected.get(Calendar.MONTH), selected.get(Calendar.DAY_OF_MONTH)).apply {
@@ -576,13 +838,13 @@ internal fun HabitsScreen(
                 }) { Text("Schedule", color = ResilioLavender) }
                 TextButton(enabled = title.isNotBlank(), onClick = {
                     onAddFocusTask(title.trim(), null, duration.toIntOrNull()?.coerceIn(1, 60) ?: 25)
-                    title = ""; showAdd = false
+                    title = ""
+                    showAdd = false
                 }) { Text("Later", color = ResilioLavender) }
                 TextButton(onClick = { showAdd = false }) { Text("Cancel", color = ResilioMuted) }
             }
         }
     )
-
 }
 
 @Composable
@@ -626,7 +888,7 @@ internal fun ProfileScreen(
                     fontSize = 13.sp
                 )
                 Text(
-                    "Insights displays your recent 14-day window. CSV export includes your complete saved history.",
+                    "Charts can show up to 30 days. Personal pattern summaries and advisor recommendations use the latest 14 days. CSV export includes your complete saved history.",
                     color = ResilioMuted,
                     fontSize = 11.sp,
                     lineHeight = 17.sp
@@ -669,7 +931,7 @@ internal fun ProfileScreen(
 private fun CoverageRow(label: String, count: Int) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = ResilioMuted, fontSize = 12.sp)
-        Text(count.toString(), color = ResilioWhite, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        AnimatedCounter(count, color = ResilioWhite, fontSize = 12.sp)
     }
 }
 
