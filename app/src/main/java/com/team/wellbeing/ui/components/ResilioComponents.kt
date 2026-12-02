@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -14,13 +15,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val ResilioBlack = Color(0xFF09080D)
-val ResilioPanel = Color(0xFF17131F)
-val ResilioPanelAlt = Color(0xFF211A2D)
-val ResilioPurple = Color(0xFFAA7BFF)
-val ResilioLavender = Color(0xFFD0B8FF)
-val ResilioMuted = Color(0xFFA9A1B5)
-val ResilioWhite = Color(0xFFF7F3FF)
+val ResilioBlack: Color @Composable get() = MaterialTheme.colorScheme.background
+val ResilioPanel: Color @Composable get() = MaterialTheme.colorScheme.surface
+val ResilioPanelAlt: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
+val ResilioPurple: Color @Composable get() = MaterialTheme.colorScheme.primary
+val ResilioLavender: Color @Composable get() = MaterialTheme.colorScheme.secondary
+val ResilioMuted: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+val ResilioWhite: Color @Composable get() = MaterialTheme.colorScheme.onSurface
 
 @Composable
 fun SectionHeading(title: String, action: String? = null) {

@@ -35,13 +35,13 @@ Resilio is an offline-first Android application that helps a user understand dai
 - Retains up to 30 days of chart history while keeping personal pattern summaries/recommendations on the latest 14 days and the personal baseline on its configured 14-day window.
 - Compares higher- and lower-screen-time days when at least four matched days are available.
 - Shows collection coverage, trends, personal-baseline comparisons and recommendations.
-- Uses a prominent on-device advisor card while clearly distinguishing the Kotlin rule engine from the separate experimental ML model.
+- Uses a theme-aware on-device advisor card while clearly distinguishing the Kotlin rule engine from the separate experimental ML model.
 - Clearly treats patterns as associations rather than causal claims.
 
 ### To-do and Focus Session
 - Supports editable daily practices and user-created focus tasks.
 - Tasks can be scheduled, started, completed or deleted; scheduled tasks expose a Start action when their time arrives.
-- Completed practice/task labels animate with a spring and strikethrough; rows reveal a delete action on swipe.
+- Completed practices/tasks use Material 3 checkboxes and strikethrough; task rows use Material 3 swipe-to-dismiss for deletion.
 - Completion supports a five-second undo affordance.
 - Focus duration is configurable from 1 to 60 minutes (25 minutes by default).
 - Focus-session completion can mark the linked `focused_session` practice complete.
@@ -53,12 +53,12 @@ Resilio is an offline-first Android application that helps a user understand dai
 |---|---|---|
 | Language | Kotlin | Application and domain logic |
 | UI | Jetpack Compose | Declarative, state-driven native Android screens |
-| Components/theme | Material 3 + expressive Compose components | Spring motion, swipe actions, purple/black surfaces and animated analytics |
+| Components/theme | Material 3 + native Compose | Adaptive light/dark palette, Material navigation/chips/checkboxes/swipe actions and accessible analytics |
 | Device usage | `UsageStatsManager`, `UsageEvents` | Screen-time and app foreground event collection |
 | Local persistence | SQLite via `SQLiteOpenHelper` | Check-ins, usage summaries, late-night review, habits and tasks |
 | Background scheduling | `AlarmManager`, `BroadcastReceiver` | Morning review and focus-session notifications |
 | Async work | Kotlin coroutines | Run database/collection work away from the UI thread |
-| Testing | JUnit, AndroidX Compose UI tests | Unit and UI/instrumentation verification |
+| Testing | JUnit, AndroidX instrumentation, AGP Compose screenshot tests | Unit tests, instrumentation APK compilation and light/dark visual regression screenshots |
 | Research pipeline | Python, pandas, scikit-learn | Offline dataset validation, experiment and evaluation |
 
 ## Architecture and source map
@@ -77,7 +77,7 @@ Key files:
 | `ui/screens/InsightScreens.kt` | Insights, baseline presentation, practices and task UI |
 | `ui/components/FocusSessionCard.kt` | Focus-session UI components |
 | `ui/components/DashboardBento.kt` | Home screen's responsive bento-style metric layout |
-| `ui/components/ExpressiveComponents.kt` | Particle chart, spring check, swipe reveal, schedule nudge, undo fuse, segmented selector and animated counters |
+| `ui/components/ExpressiveComponents.kt` | Accessible screen-time bar chart, Material 3 range selector, checkbox/swipe actions, schedule badge, undo fuse and animated counters |
 | `data/UsageStatsRepository.kt` | Android Usage Access checks, usage event aggregation and daily usage collection |
 | `data/LateNightUsage.kt` | 10:30 PM–5:00 AM aggregation, app classification defaults and review scheduling |
 | `data/ResilioDatabase.kt` | SQLite schema and CRUD operations |
@@ -210,10 +210,16 @@ Compile Android instrumentation tests:
 ./gradlew assembleDebugAndroidTest
 ```
 
+Run host-side Compose screenshot comparisons (8 light/dark reference images for Home, Insights and To-do):
+
+```bash
+./gradlew testDebugScreenshotTestDefaultTestSuite
+```
+
 Run the complete local verification set:
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug
+./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug testDebugScreenshotTestDefaultTestSuite
 ```
 
 Install on a connected Android device with USB debugging enabled:

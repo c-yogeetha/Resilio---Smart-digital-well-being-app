@@ -21,10 +21,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.runtime.*
@@ -418,22 +422,24 @@ fun DashboardScreen(
     }
 
     Scaffold(
-        containerColor = ResilioBlack,
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            Surface(color = Color(0xFF100D18), tonalElevation = 12.dp, shadowElevation = 18.dp,
-                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) {
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 9.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-                    val navItems = listOf(
-                        Triple("Home", Icons.Outlined.Home, 0),
-                        Triple("Insights", Icons.Outlined.QueryStats, 1),
-                        Triple("To-do", Icons.Outlined.CalendarMonth, 2),
-                        Triple("Late Night", Icons.Outlined.QueryStats, 3),
-                        Triple("Profile", Icons.Outlined.PersonOutline, 4)
-                    )
-                    navItems.forEach { (label, icon, index) ->
-                        val selected = selectedTab == index
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable {
+            val navItems = listOf(
+                Triple("Home", Icons.Outlined.Home, 0),
+                Triple("Insights", Icons.Outlined.QueryStats, 1),
+                Triple("To-do", Icons.Outlined.CalendarMonth, 2),
+                Triple("Late Night", Icons.Outlined.Bedtime, 3),
+                Triple("Profile", Icons.Outlined.PersonOutline, 4)
+            )
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 4.dp
+            ) {
+                navItems.forEach { (label, icon, index) ->
+                    NavigationBarItem(
+                        selected = selectedTab == index,
+                        onClick = {
                             selectedTab = index
                             if (index == 2) {
                                 refreshHabitCompletions()
@@ -441,18 +447,18 @@ fun DashboardScreen(
                                     focusTasks = withContext(Dispatchers.IO) { database.getFocusTasks() }
                                 }
                             }
-                        }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.width(76.dp).height(42.dp).background(
-                                if (selected) Color(0xFF3A2B50).copy(alpha = 0.9f) else Color.Transparent,
-                                RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
-                                Icon(icon, contentDescription = label,
-                                    tint = if (selected) ResilioLavender else ResilioMuted, modifier = Modifier.size(26.dp))
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(label, color = if (selected) ResilioLavender else ResilioMuted,
-                                fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                        }
-                    }
+                        },
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label, maxLines = 1) },
+                        alwaysShowLabel = false,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
                 }
             }
         }
@@ -742,7 +748,7 @@ fun DashboardScreen(
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ResilioPurple,
-                            contentColor = Color(0xFF170D2B)
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
                         Text(

@@ -61,9 +61,11 @@ class AiAdvisorUiTest {
         composeRule.onNodeWithTag("resilio-ai-advisor-card").assertIsDisplayed()
         composeRule.onNodeWithText("RESILIO AI ADVISOR").assertIsDisplayed()
         composeRule.onNodeWithText("Your next step").assertIsDisplayed()
-        composeRule.onNodeWithText("Try reducing non-essential late-night phone use by about 15 minutes.")
+        val expectedAction = requireNotNull(aiAdvisor.advice.recommendation).action
+        composeRule.onNodeWithText(expectedAction).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Late-night use was 85 min", substring = true)
+            .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Late-night use was 85 min", substring = true).assertIsDisplayed()
     }
     @Test
     fun recentLogsShowFiveEntriesAndSeeMoreOpensScrollableWindow() {
