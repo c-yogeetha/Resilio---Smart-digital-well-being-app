@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -65,9 +66,9 @@ import com.team.wellbeing.ui.components.FocusSessionCard
 import com.team.wellbeing.ui.components.AnimatedCounter
 import com.team.wellbeing.ui.components.DodgeScheduleBadge
 import com.team.wellbeing.ui.components.FuseUndoBar
-import com.team.wellbeing.ui.components.ParticleBarChart
-import com.team.wellbeing.ui.components.ParticleBarDatum
-import com.team.wellbeing.ui.components.RubberSegmentedControl
+import com.team.wellbeing.ui.components.ScreenTimeBarChart
+import com.team.wellbeing.ui.components.ScreenTimeBarDatum
+import com.team.wellbeing.ui.components.AnalyticsRangeSelector
 import com.team.wellbeing.ui.components.SpringCheckRow
 import com.team.wellbeing.ui.components.SwipeRevealRow
 import com.team.wellbeing.ui.components.ResilioBlack
@@ -109,6 +110,22 @@ internal fun InsightsScreen(
             color = ResilioMuted,
             fontSize = 12.sp
         )
+
+        Spacer(Modifier.height(20.dp))
+        Text("ANALYSIS WINDOW", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Spacer(Modifier.height(9.dp))
+        AnalyticsRangeSelector(
+            options = AnalyticsRange.entries.map { it.label },
+            selectedIndex = selectedRangeIndex,
+            onSelectionChange = { selectedRangeIndex = it.coerceIn(0, AnalyticsRange.entries.lastIndex) }
+        )
+
+        Spacer(Modifier.height(14.dp))
+        WeeklyScreenTimeChart(insights.records, selectedRangeIndex)
+
+        Spacer(Modifier.height(14.dp))
+        CheckInTrendChart(insights.records, selectedRangeIndex)
+
 
         Spacer(Modifier.height(18.dp))
         AiAdvisorCard(aiAdvisor)
@@ -160,21 +177,6 @@ internal fun InsightsScreen(
                 "Average sleep quality: %.1f / 5".format(java.util.Locale.getDefault(), it)
             } ?: "Based on your daily check-ins"
         )
-
-        Spacer(Modifier.height(20.dp))
-        Text("ANALYSIS WINDOW", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-        Spacer(Modifier.height(9.dp))
-        RubberSegmentedControl(
-            options = AnalyticsRange.entries.map { it.label },
-            selectedIndex = selectedRangeIndex,
-            onSelectionChange = { selectedRangeIndex = it.coerceIn(0, AnalyticsRange.entries.lastIndex) }
-        )
-
-        Spacer(Modifier.height(14.dp))
-        WeeklyScreenTimeChart(insights.records, selectedRangeIndex)
-
-        Spacer(Modifier.height(14.dp))
-        CheckInTrendChart(insights.records, selectedRangeIndex)
 
         Spacer(Modifier.height(18.dp))
         Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
@@ -251,123 +253,121 @@ private fun DailyLogCard(record: com.team.wellbeing.data.DailyWellbeingRecord) {
 private fun AiAdvisorCard(result: WellbeingAdvisorResult) {
     val advice = result.advice
     val recommendation = advice.recommendation
+    val scheme = MaterialTheme.colorScheme
     val hasAdvice = recommendation != null && advice.status != AdvisorStatus.INSUFFICIENT_DATA
-
     Surface(
         modifier = Modifier.testTag("resilio-ai-advisor-card"),
-        color = ResilioPanelAlt,
+        color = scheme.primaryContainer,
         shape = RoundedCornerShape(26.dp)
     ) {
         Column(
-            Modifier
-                .fillMaxWidth()
+            Modifier.fillMaxWidth()
                 .background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(Color(0xFF442B64), Color(0xFF241A34), Color(0xFF17131F))
+                        listOf(scheme.primaryContainer, scheme.surfaceContainerHigh, scheme.surfaceContainer)
                     )
                 )
-                .padding(19.dp)
+                .padding(20.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Surface(color = Color(0xFFB68CFF).copy(alpha = 0.15f), shape = RoundedCornerShape(12.dp)) {
-                    Text("✦", Modifier.padding(horizontal = 11.dp, vertical = 8.dp), color = ResilioLavender, fontSize = 18.sp)
+                Surface(color = scheme.primary.copy(alpha = 0.14f), shape = RoundedCornerShape(13.dp)) {
+                    Text("✦", Modifier.padding(horizontal = 11.dp, vertical = 8.dp), color = scheme.primary, fontSize = 18.sp)
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("RESILIO AI ADVISOR", color = ResilioWhite, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
-                    Spacer(Modifier.height(2.dp))
-                    Text("Personal patterns · on-device", color = Color(0xFFD0C0E3), fontSize = 9.sp)
+                    Text("RESILIO ADVISOR", color = scheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("Personal patterns · on-device", color = scheme.onSurfaceVariant, fontSize = 10.sp)
                 }
-                Surface(color = Color(0xFF17131F).copy(alpha = 0.75f), shape = RoundedCornerShape(30.dp)) {
+                Surface(color = scheme.surface.copy(alpha = 0.78f), shape = RoundedCornerShape(30.dp)) {
                     Text(
                         if (hasAdvice) "INSIGHT READY" else "BUILDING BASELINE",
-                        Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                        color = ResilioLavender,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp
+                        Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        color = scheme.primary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
-
-            Spacer(Modifier.height(19.dp))
+            Spacer(Modifier.height(20.dp))
             Text(
                 if (advice.status == AdvisorStatus.INSUFFICIENT_DATA) "More information needed" else "Your next step",
-                color = ResilioWhite,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.ExtraBold
+                color = scheme.onSurface,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(5.dp))
             Text(
-                result.dateKey?.let { "Using your latest saved check-in · ${formatDateLabel(it)}" }
+                result.dateKey?.let { "Based on your latest saved check-in · ${formatDateLabel(it)}" }
                     ?: "Your advisor is ready when your first check-in is saved",
-                color = Color(0xFFC3B4D4),
-                fontSize = 10.sp
+                color = scheme.onSurfaceVariant,
+                fontSize = 11.sp
             )
-
             val usageContext = when (result.usageObservationStatus) {
                 com.team.wellbeing.data.UsageObservationStatus.PARTIAL -> "Today's screen-time total is still accumulating."
                 com.team.wellbeing.data.UsageObservationStatus.COMPLETE -> "Screen time comes from a completed-day usage record."
                 com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED -> "Older unverified screen-time totals are excluded from this advice."
                 null -> "No verified screen-time total is available for this record."
             }
-            Spacer(Modifier.height(13.dp))
-            Surface(color = Color(0xFF100D18).copy(alpha = 0.72f), shape = RoundedCornerShape(15.dp)) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).background(ResilioPurple, RoundedCornerShape(50)))
-                    Spacer(Modifier.width(9.dp))
-                    Text(usageContext, color = Color(0xFFD7C9E6), fontSize = 10.sp, lineHeight = 15.sp)
+            Spacer(Modifier.height(14.dp))
+            Surface(color = scheme.surface.copy(alpha = 0.76f), shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).background(scheme.primary, RoundedCornerShape(50)))
+                    Spacer(Modifier.width(10.dp))
+                    Text(usageContext, color = scheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)
                 }
             }
-
-            Spacer(Modifier.height(15.dp))
+            Spacer(Modifier.height(16.dp))
             if (recommendation != null) {
-                Text(recommendation.action, color = ResilioWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 22.sp)
+                Text(recommendation.action, color = scheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 23.sp)
                 Spacer(Modifier.height(7.dp))
-                Text(recommendation.explanation, color = Color(0xFFD0C2DE), fontSize = 11.sp, lineHeight = 17.sp)
+                Text(recommendation.explanation, color = scheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
             } else {
                 Text(
                     "Keep logging your own screen time, sleep and stress check-ins. The advisor will use those entries when enough information is available.",
-                    color = ResilioWhite,
+                    color = scheme.onSurface,
                     fontSize = 13.sp,
                     lineHeight = 20.sp
                 )
             }
-
             if (advice.insights.isNotEmpty()) {
-                Spacer(Modifier.height(15.dp))
-                Text("SIGNALS BEHIND THIS", color = ResilioLavender, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(16.dp))
+                Text("SIGNALS BEHIND THIS", color = scheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Spacer(Modifier.height(8.dp))
                 advice.insights.take(3).forEach { insight ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = androidx.compose.ui.Alignment.Top) {
-                        Text("•", color = ResilioLavender, fontSize = 12.sp)
-                        Spacer(Modifier.width(7.dp))
-                        Text(insight, color = Color(0xFFE4D9F0), fontSize = 10.sp, lineHeight = 15.sp)
+                        Text("•", color = scheme.primary, fontSize = 13.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(insight, color = scheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)
                     }
                 }
             }
             if (advice.missingInputs.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(11.dp))
                 Text(
                     "Not recorded yet: ${advice.missingInputs.joinToString()}. Adding these optional check-in details can give the advisor more context.",
-                    color = Color(0xFFB9A9CA),
-                    fontSize = 9.sp,
-                    lineHeight = 14.sp
+                    color = scheme.onSurfaceVariant,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
                 )
             }
-
-            Spacer(Modifier.height(15.dp))
-            androidx.compose.material3.HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
-            Spacer(Modifier.height(9.dp))
-            Text(advice.disclaimer, color = Color(0xFFB9A9CA), fontSize = 9.sp, lineHeight = 14.sp)
+            Spacer(Modifier.height(16.dp))
+            androidx.compose.material3.HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.55f))
+            Spacer(Modifier.height(10.dp))
+            Text(advice.disclaimer, color = scheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 15.sp)
             Text(
                 "Uses local, project-defined rules. It does not diagnose, prove causes or predict future stress.",
-                color = Color(0xFFB9A9CA),
-                fontSize = 9.sp,
-                lineHeight = 14.sp
+                color = scheme.onSurfaceVariant,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
             )
         }
     }
+}
+
+private fun formatChartDay(dateKey: String): String = try {
+    java.time.LocalDate.parse(dateKey).dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())
+} catch (_: Exception) {
+    dateKey.takeLast(2)
 }
 
 @Composable
@@ -377,11 +377,11 @@ private fun WeeklyScreenTimeChart(
 ) {
     val days = records.filter { it.screenTimeMillis != null }.sortedBy { it.dateKey }
     val points = when (rangeIndex) {
-        0 -> days.takeLast(1).map { ParticleBarDatum("Latest", it.screenTimeMillis ?: 0L) }
+        0 -> days.takeLast(1).map { ScreenTimeBarDatum("Latest", it.screenTimeMillis ?: 0L) }
         2 -> days.takeLast(30).chunked(7).mapIndexed { index, group ->
-            ParticleBarDatum("W${index + 1}", group.mapNotNull { it.screenTimeMillis }.average().toLong())
+            ScreenTimeBarDatum("${group.first().dateKey.takeLast(2)}–${group.last().dateKey.takeLast(2)}", group.mapNotNull { it.screenTimeMillis }.average().toLong())
         }
-        else -> days.takeLast(7).map { ParticleBarDatum(it.dateKey.takeLast(2), it.screenTimeMillis ?: 0L) }
+        else -> days.takeLast(7).map { ScreenTimeBarDatum(formatChartDay(it.dateKey), it.screenTimeMillis ?: 0L) }
     }
     val summary = when (rangeIndex) {
         0 -> points.lastOrNull()?.value?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
@@ -413,11 +413,11 @@ private fun WeeklyScreenTimeChart(
             if (points.isEmpty()) {
                 Text("Your screen-time trend will appear after Usage Access records a daily total.", color = ResilioMuted, fontSize = 11.sp, lineHeight = 17.sp)
             } else {
-                ParticleBarChart(points, modifier = Modifier.fillMaxWidth())
+                ScreenTimeBarChart(points, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    if (rangeIndex == 2) "Each dot stack is the average of up to seven recorded days. Missing dates are not treated as zero."
-                    else "Particle bars represent recorded daily foreground totals. They are descriptive, not a target or limit.",
+                    if (rangeIndex == 2) "Each bar is the average of up to seven recorded days. Missing dates are not treated as zero."
+                    else "Bars represent recorded daily foreground totals. Tap a bar to inspect its value; this is descriptive, not a target or limit.",
                     color = ResilioMuted,
                     fontSize = 9.sp,
                     lineHeight = 14.sp
