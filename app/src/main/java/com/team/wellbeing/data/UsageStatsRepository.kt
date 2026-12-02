@@ -90,16 +90,16 @@ data class DailyUsageCollection(
 /**
  * Reads a bounded set of local calendar days through Android UsageStats.
  *
- * The default is the 14 completed days before today plus today's partial day,
- * matching the baseline window. Empty results are unavailable, not zero; Android
- * may also have incomplete or expired history without exposing that distinction.
+ * The default is the 14 completed days before today plus today's partial day.
+ * Insights may request up to 30 days; the personal baseline still uses its own
+ * shorter configured window. Empty results are unavailable, not zero.
  *
  * Resilio intentionally sums durations only. It does not retain package names
  * or an app-by-app usage history.
  */
 object UsageStatsRepository {
     const val DEFAULT_HISTORICAL_LOOKBACK_DAYS = 14
-    const val MAX_HISTORICAL_LOOKBACK_DAYS = 14
+    const val MAX_HISTORICAL_LOOKBACK_DAYS = 30
 
     fun hasUsageAccess(context: Context): Boolean {
         val appOpsManager = context.getSystemService(AppOpsManager::class.java) ?: return false

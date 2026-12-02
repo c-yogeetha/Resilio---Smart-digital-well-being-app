@@ -78,6 +78,27 @@ class WellbeingAnalyzerTest {
     }
 
     @Test
+    fun keepsThirtyDaysForChartsWhileAveragesUseOnlyFourteenDays() {
+        val today = java.time.LocalDate.of(2026, 12, 2)
+        val records = (0 until 31).map { daysAgo ->
+            DailyWellbeingRecord(
+                dateKey = today.minusDays(daysAgo.toLong()).toString(),
+                screenTimeMillis = (if (daysAgo < 14) 1L else 10L) * 60L * 60L * 1000L,
+                stressLevel = 4,
+                sleepMinutes = 420,
+                sleepQuality = 3,
+                usageObservationStatus = UsageObservationStatus.COMPLETE
+            )
+        }
+
+        val result = WellbeingAnalyzer.analyze(records)
+
+        assertEquals(30, result.records.size)
+        assertEquals(1L * 60L * 60L * 1000L, result.averageScreenTimeMillis)
+        assertEquals(14, result.screenTimeDays)
+    }
+
+    @Test
     fun legacyUnverifiedScreenTimeIsNotIncludedInInsightsOrRecentLogs() {
         val result = WellbeingAnalyzer.analyze(
             listOf(

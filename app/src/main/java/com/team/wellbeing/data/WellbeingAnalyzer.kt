@@ -12,10 +12,12 @@ import kotlin.math.roundToInt
 object WellbeingAnalyzer {
 
     fun analyze(records: List<DailyWellbeingRecord>): WellbeingInsights {
-        val recent = records
+        // Keep a 30-day, cleaned series available to the charts. Aggregates and
+        // recommendation rules deliberately remain on the most recent 14 days.
+        val chartRecords = records
             .distinctBy { it.dateKey }
             .sortedByDescending { it.dateKey }
-            .take(14)
+            .take(CHART_HISTORY_DAYS)
             // Older database versions did not retain collection status. Do not display
             // those historical screen-time values as if they were verified measurements.
             .map { record ->
@@ -23,6 +25,7 @@ object WellbeingAnalyzer {
                     record.copy(screenTimeMillis = null)
                 } else record
             }
+        val recent = chartRecords.take(ANALYSIS_WINDOW_DAYS)
 
         val screenRecords = recent.filter { it.screenTimeMillis != null }
         val checkIns = recent.filter {
@@ -57,7 +60,7 @@ object WellbeingAnalyzer {
             ?.toFloat()
 
         return WellbeingInsights(
-            records = recent,
+            records = chartRecords,
             averageScreenTimeMillis = averageScreenTime,
             averageSleepMinutes = averageSleep,
             averageStress = averageStress,
@@ -196,6 +199,8 @@ object WellbeingAnalyzer {
     private fun List<Long>.averageOrNull(): Double? =
         if (isEmpty()) null else average()
 
+    private const val CHART_HISTORY_DAYS = 30
+    private const val ANALYSIS_WINDOW_DAYS = 14
     private const val MIN_MATCHED_DAYS = 4
     private const val MIN_RECOMMENDATION_DAYS = 3
     private const val MIN_SCREEN_TIME_SPREAD_MILLIS = 30L * 60L * 1000L

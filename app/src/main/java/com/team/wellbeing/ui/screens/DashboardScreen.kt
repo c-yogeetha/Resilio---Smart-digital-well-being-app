@@ -143,8 +143,9 @@ fun DashboardScreen(
         coroutineScope.launch {
             try {
                 val refreshed = withContext(Dispatchers.IO) {
+                    val analyticsHistoryDays = UsageStatsRepository.MAX_HISTORICAL_LOOKBACK_DAYS
                     val collection = UsageStatsRepository.collectRecentDailyUsage(
-                        context.applicationContext, refreshTime, baselinePolicy.windowDays
+                        context.applicationContext, refreshTime, analyticsHistoryDays
                     )
                     if (saveUsageSnapshot && collection.hasUsageAccess && collection.usageStatsServiceAvailable) {
                         database.replaceRecentUsageSnapshots(
@@ -173,12 +174,13 @@ fun DashboardScreen(
                             observationStatus = UsageObservationStatus.PARTIAL
                         ))
                     }
-                    val historyStart = refreshDate.minusDays(baselinePolicy.windowDays.toLong()).toString()
+                    val historyStart = refreshDate.minusDays(analyticsHistoryDays.toLong()).toString()
                     val history = database.getRecentWellbeingRecords(
-                        historyStart, baselinePolicy.windowDays + 1, refreshDate.plusDays(1).toString()
+                        historyStart, analyticsHistoryDays + 1, refreshDate.plusDays(1).toString()
                     )
                     val checkIn = database.getCheckIn(refreshDateKey)
-                    val baselineHistory = history.filter { it.dateKey < refreshDateKey }.map { record ->
+                    val baselineStart = refreshDate.minusDays(baselinePolicy.windowDays.toLong()).toString()
+                    val baselineHistory = history.filter { it.dateKey >= baselineStart && it.dateKey < refreshDateKey }.map { record ->
                         BaselineObservation(
                             date = LocalDate.parse(record.dateKey),
                             screenTimeMillis = record.screenTimeMillis.takeIf { record.usageObservationStatus == UsageObservationStatus.COMPLETE },
@@ -587,6 +589,7 @@ fun DashboardScreen(
                             overlapsScheduled -> Toast.makeText(context, "This overlaps another scheduled focus session. Reschedule that task first.", Toast.LENGTH_LONG).show()
                             else -> {
                                 requestFocusNotificationPermission()
+                                FocusSessionNotifications.cancelTaskStart(context, id)
                                 withContext(Dispatchers.IO) { database.markFocusTaskStarted(id, now) }
                                 focusTasks = withContext(Dispatchers.IO) { database.getFocusTasks() }
                                 beginFocusSession(task.durationMinutes, id, task.title)
@@ -775,78 +778,29 @@ fun DashboardScreen(
                 }
             }
             Spacer(Modifier.height(13.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.weight(1f).clickable {
-                        usageAccessLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                    }
-                ) {
-                    MetricCard(
-                        title = "Screen time",
-                        value = if (screenTime.hasUsageAccess) {
-                            UsageStatsRepository.formatDuration(screenTime.totalForegroundMillis)
-                        } else {
-                            "Connect"
-                        },
-                        detail = if (screenTime.hasUsageAccess) {
-                            if (screenTime.appsWithUsage > 0) {
-                                "Foreground app time · ${screenTime.appsWithUsage} apps used"
-                            } else {
-                                "No usage recorded yet"
-                            }
-                        } else {
-                            "Tap to enable Usage Access"
-                        },
-                        icon = "◷",
-                        modifier = Modifier.fillMaxWidth()
-                    )
+            DashboardBento(
+                screenTime = if (screenTime.hasUsageAccess) {
+                    UsageStatsRepository.formatDuration(screenTime.totalForegroundMillis)
+                } else {
+                    "Connect"
+                },
+                screenTimeDetail = if (screenTime.hasUsageAccess) {
+                    "Foreground use recorded today"
+                } else {
+                    "Tap to enable Usage Access"
+                },
+                hasUsageAccess = screenTime.hasUsageAccess,
+                appsUsed = screenTime.appsWithUsage,
+                sleep = todayCheckIn?.let { formatSleepDuration(it.sleepMinutes) } ?: "—",
+                sleepDetail = todayCheckIn?.let { "Quality ${it.sleepQuality}/5" } ?: "Check-in pending",
+                stress = todayCheckIn?.let { "${it.stressLevel}/10" } ?: "—",
+                stressDetail = if (todayCheckIn == null) "Check-in pending" else "Self-reported today",
+                onUsageClick = {
+                    if (screenTime.hasUsageAccess) refreshDashboard()
+                    else usageAccessLauncher.launch(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 }
-                MetricCard(
-                    title = "Sleep",
-                    value = todayCheckIn?.let { formatSleepDuration(it.sleepMinutes) } ?: "--",
-                    detail = if (todayCheckIn == null) "Add your sleep duration" else {
-                        "Self-reported · quality ${todayCheckIn!!.sleepQuality}/5"
-                    },
-                    icon = "☾",
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            )
 
-            Spacer(Modifier.height(12.dp))
-            Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(38.dp).background(ResilioPanelAlt, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("♡", color = ResilioLavender, fontSize = 20.sp)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            "Self-reported stress",
-                            color = ResilioWhite,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
-                        Text(
-                            todayCheckIn?.let { "Saved for today" } ?: "No rating submitted today",
-                            color = ResilioMuted,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        todayCheckIn?.let { "${it.stressLevel} / 10" } ?: "— / 10",
-                        color = ResilioLavender,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-            }
 
             Spacer(Modifier.height(14.dp))
             Text(
