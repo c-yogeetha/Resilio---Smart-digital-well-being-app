@@ -81,10 +81,61 @@ data class DailyUsageCollection(
     val windowStartDateKey: String,
     val todayDateKey: String,
     val observations: List<DailyUsageSnapshot>,
-    val todayStatus: UsageCollectionStatus
+    val todayStatus: UsageCollectionStatus,
+    val earliestEventTimestampMillis: Long? = null,
+    val eventQuerySucceeded: Boolean = false
 ) {
     val todayObservation: DailyUsageSnapshot?
         get() = observations.firstOrNull { it.dateKey == todayDateKey }
+}
+
+/**
+ * Narrow boundary around Android UsageEvents so collection can be tested without
+ * a live UsageStatsManager and reused by foreground refresh and WorkManager.
+ */
+internal interface UsageEventSource {
+    val hasUsageAccess: Boolean
+    val serviceAvailable: Boolean
+    fun queryEvents(startInclusiveMillis: Long, endExclusiveMillis: Long): List<ForegroundUsageEvent>?
+}
+
+internal class AndroidUsageEventSource(context: Context) : UsageEventSource {
+    private val appContext = context.applicationContext
+    private val appOpsManager = appContext.getSystemService(AppOpsManager::class.java)
+    private val usageStatsManager =
+        appContext.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+
+    override val hasUsageAccess: Boolean
+        get() = appOpsManager?.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            Process.myUid(),
+            appContext.packageName
+        ) == AppOpsManager.MODE_ALLOWED
+
+    override val serviceAvailable: Boolean
+        get() = usageStatsManager != null
+
+    override fun queryEvents(
+        startInclusiveMillis: Long,
+        endExclusiveMillis: Long
+    ): List<ForegroundUsageEvent>? {
+        val manager = usageStatsManager ?: return null
+        val queried = manager.queryEvents(startInclusiveMillis, endExclusiveMillis) ?: return null
+        val event = UsageEvents.Event()
+        return buildList {
+            while (queried.hasNextEvent()) {
+                queried.getNextEvent(event)
+                add(
+                    ForegroundUsageEvent(
+                        timestampMillis = event.timeStamp,
+                        eventType = event.eventType,
+                        packageName = event.packageName.orEmpty(),
+                        className = event.className.orEmpty()
+                    )
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -94,8 +145,8 @@ data class DailyUsageCollection(
  * Insights may request up to 30 days; the personal baseline still uses its own
  * shorter configured window. Empty results are unavailable, not zero.
  *
- * Resilio intentionally sums durations only. It does not retain package names
- * or an app-by-app usage history.
+ * This collector computes daily aggregate totals only. Package-level and hourly
+ * attribution are stored separately by the shared interval-attribution pipeline.
  */
 object UsageStatsRepository {
     const val DEFAULT_HISTORICAL_LOOKBACK_DAYS = 14
@@ -114,62 +165,33 @@ object UsageStatsRepository {
         context: Context,
         nowMillis: Long = System.currentTimeMillis(),
         lookbackDays: Int = DEFAULT_HISTORICAL_LOOKBACK_DAYS
+    ): DailyUsageCollection = collectRecentDailyUsage(
+        source = AndroidUsageEventSource(context),
+        packageName = context.packageName,
+        nowMillis = nowMillis,
+        lookbackDays = lookbackDays,
+        zoneId = ZoneId.systemDefault()
+    )
+
+    internal fun collectRecentDailyUsage(
+        source: UsageEventSource,
+        packageName: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        lookbackDays: Int = DEFAULT_HISTORICAL_LOOKBACK_DAYS,
+        zoneId: ZoneId = ZoneId.systemDefault()
     ): DailyUsageCollection {
         require(lookbackDays in 0..MAX_HISTORICAL_LOOKBACK_DAYS) {
             "lookbackDays must be between 0 and $MAX_HISTORICAL_LOOKBACK_DAYS"
         }
-        val zoneId = ZoneId.systemDefault()
-        val accessGranted = hasUsageAccess(context)
-        if (!accessGranted) {
-            return collectDailyUsage(
-                nowMillis = nowMillis,
-                lookbackDays = lookbackDays,
-                zoneId = zoneId,
-                packageName = context.packageName,
-                hasUsageAccess = false,
-                usageStatsServiceAvailable = false
-            ) { _, _ -> emptyList() }
-        }
-
-        val usageStatsManager =
-            context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-        if (usageStatsManager == null) {
-            return collectDailyUsage(
-                nowMillis = nowMillis,
-                lookbackDays = lookbackDays,
-                zoneId = zoneId,
-                packageName = context.packageName,
-                hasUsageAccess = true,
-                usageStatsServiceAvailable = false
-            ) { _, _ -> emptyList() }
-        }
-
         return collectDailyUsageFromEvents(
             nowMillis = nowMillis,
             lookbackDays = lookbackDays,
             zoneId = zoneId,
-            packageName = context.packageName,
-            hasUsageAccess = true,
-            usageStatsServiceAvailable = true
-        ) { startMillis, endMillis ->
-            val queried = usageStatsManager.queryEvents(startMillis, endMillis)
-            buildList {
-                if (queried != null) {
-                    val event = UsageEvents.Event()
-                    while (queried.hasNextEvent()) {
-                        queried.getNextEvent(event)
-                        add(
-                            ForegroundUsageEvent(
-                                timestampMillis = event.timeStamp,
-                                eventType = event.eventType,
-                                packageName = event.packageName.orEmpty(),
-                                className = event.className.orEmpty()
-                            )
-                        )
-                    }
-                }
-            }
-        }
+            packageName = packageName,
+            hasUsageAccess = source.hasUsageAccess,
+            usageStatsServiceAvailable = source.serviceAvailable,
+            queryEvents = if (source.hasUsageAccess && source.serviceAvailable) source::queryEvents else { _, _ -> null }
+        )
     }
 
     fun getTodaySnapshot(
@@ -195,7 +217,11 @@ object UsageStatsRepository {
         return ScreenTimeSnapshot(true, summary.totalForegroundMillis, summary.appsWithUsage, summary.appsWithUsage > 0)
     }
 
-    /** Collects one date at a time from foreground lifecycle events, avoiding bucket overlap. */
+    /**
+     * Queries one continuous event window for the whole lookback plus 24 hours.
+     * The oldest returned event establishes whether each elapsed date is fully covered.
+     * A null query or an empty event result is unavailable, not zero.
+     */
     internal fun collectDailyUsageFromEvents(
         nowMillis: Long,
         lookbackDays: Int,
@@ -203,33 +229,52 @@ object UsageStatsRepository {
         packageName: String,
         hasUsageAccess: Boolean,
         usageStatsServiceAvailable: Boolean,
-        queryEvents: (startInclusiveMillis: Long, endExclusiveMillis: Long) -> List<ForegroundUsageEvent>
+        queryEvents: (startInclusiveMillis: Long, endExclusiveMillis: Long) -> List<ForegroundUsageEvent>?
     ): DailyUsageCollection {
         require(lookbackDays in 0..MAX_HISTORICAL_LOOKBACK_DAYS) {
             "lookbackDays must be between 0 and $MAX_HISTORICAL_LOOKBACK_DAYS"
         }
         val windows = buildDayWindows(nowMillis, lookbackDays, zoneId)
-        val observations = if (hasUsageAccess && usageStatsServiceAvailable) {
+        val queryStart = (windows.first().startInclusiveMillis - 24L * 60L * 60L * 1000L).coerceAtLeast(0L)
+        val queryEnd = windows.last().endExclusiveMillis
+        val queriedEvents = if (hasUsageAccess && usageStatsServiceAvailable && queryEnd > queryStart) {
+            queryEvents(queryStart, queryEnd)
+        } else {
+            null
+        }
+        val eventQuerySucceeded = queriedEvents != null
+        val events = queriedEvents.orEmpty()
+        val earliestEventTimestampMillis = events.minOfOrNull { it.timestampMillis }
+
+        val observations = if (eventQuerySucceeded && earliestEventTimestampMillis != null) {
             windows.mapNotNull { window ->
                 if (window.endExclusiveMillis <= window.startInclusiveMillis) return@mapNotNull null
-                val eventStart = (window.startInclusiveMillis - 24L * 60L * 60L * 1000L).coerceAtLeast(0L)
                 val summary = summarizeForegroundUsage(
-                    events = queryEvents(eventStart, window.endExclusiveMillis),
+                    events = events,
                     startOfDayMillis = window.startInclusiveMillis,
                     endMillis = window.endExclusiveMillis,
                     excludedPackageName = packageName
                 )
-                if (summary.totalForegroundMillis <= 0L || summary.appsWithUsage <= 0) null else {
+                if (summary.totalForegroundMillis <= 0L || summary.appsWithUsage <= 0) {
+                    null
+                } else {
+                    val isCovered = earliestEventTimestampMillis < window.startInclusiveMillis
                     DailyUsageSnapshot(
                         dateKey = window.date.toString(),
                         totalForegroundMillis = summary.totalForegroundMillis,
                         appsWithUsage = summary.appsWithUsage,
                         sampledAtMillis = nowMillis,
-                        observationStatus = if (window.isCompletedDay) UsageObservationStatus.COMPLETE else UsageObservationStatus.PARTIAL
+                        observationStatus = if (window.isCompletedDay && isCovered) {
+                            UsageObservationStatus.COMPLETE
+                        } else {
+                            UsageObservationStatus.PARTIAL
+                        }
                     )
                 }
             }
-        } else emptyList()
+        } else {
+            emptyList()
+        }
 
         val todayDateKey = windows.last().date.toString()
         val todayStatus = when (observations.firstOrNull { it.dateKey == todayDateKey }?.observationStatus) {
@@ -244,7 +289,9 @@ object UsageStatsRepository {
             windowStartDateKey = windows.first().date.toString(),
             todayDateKey = todayDateKey,
             observations = observations,
-            todayStatus = todayStatus
+            todayStatus = todayStatus,
+            earliestEventTimestampMillis = earliestEventTimestampMillis,
+            eventQuerySucceeded = eventQuerySucceeded
         )
     }
 

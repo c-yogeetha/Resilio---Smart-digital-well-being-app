@@ -120,8 +120,11 @@ class UsageStatsRepositoryTest {
         assertEquals(2L * 60L * 60L * 1000L, result.observations[1].totalForegroundMillis)
         assertEquals(1, result.observations[0].appsWithUsage)
         assertEquals(2, result.observations[1].appsWithUsage)
-        assertEquals(3, queryRanges.distinct().size)
-        assertEquals(UsageObservationStatus.COMPLETE, result.observations[0].observationStatus)
+        assertEquals(1, queryRanges.size)
+        assertEquals(dayOne - 24L * 60L * 60L * 1000L, queryRanges.single().first)
+        assertEquals(now, queryRanges.single().second)
+        assertEquals(dayOne + 23L * 60L * 60L * 1000L, result.earliestEventTimestampMillis)
+        assertEquals(UsageObservationStatus.PARTIAL, result.observations[0].observationStatus)
         assertEquals(UsageObservationStatus.COMPLETE, result.observations[1].observationStatus)
     }
 

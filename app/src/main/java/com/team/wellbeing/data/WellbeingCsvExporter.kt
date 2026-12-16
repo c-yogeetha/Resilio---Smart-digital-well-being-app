@@ -8,7 +8,9 @@ object WellbeingCsvExporter {
     fun build(
         records: List<DailyWellbeingRecord>,
         completedHabitIdsByDate: Map<String, Set<String>>,
-        lateNightUsage: List<LateNightAppUsage> = emptyList()
+        lateNightUsage: List<LateNightAppUsage> = emptyList(),
+        appDailyUsage: List<AppDailyUsage> = emptyList(),
+        hourlyUsage: List<HourlyUsage> = emptyList()
     ): String = buildString {
         appendLine(
             listOf(
@@ -19,7 +21,12 @@ object WellbeingCsvExporter {
                 "self_reported_sleep_quality_1_to_5",
                 "self_reported_late_night_phone_minutes",
                 "self_reported_main_phone_purpose",
-                "completed_habit_ids"
+                "completed_habit_ids",
+                "collector_version",
+                "unlock_count",
+                "first_use_minute",
+                "last_use_minute",
+                "longest_session_millis"
             ).joinToString(",")
         )
 
@@ -35,7 +42,12 @@ object WellbeingCsvExporter {
                 completedHabitIdsByDate[record.dateKey]
                     .orEmpty()
                     .sorted()
-                    .joinToString(";")
+                    .joinToString(";"),
+                record.collectorVersion?.toString().orEmpty(),
+                record.unlockCount?.toString().orEmpty(),
+                record.firstUseMinute?.toString().orEmpty(),
+                record.lastUseMinute?.toString().orEmpty(),
+                record.longestSessionMillis?.toString().orEmpty()
             )
             appendLine(fields.joinToString(",") { escape(it) })
         }
@@ -48,6 +60,26 @@ object WellbeingCsvExporter {
                     row.dateKey, row.appLabel, row.packageName, row.foregroundMillis.toString(),
                     row.productive?.toString().orEmpty(),
                     if (!row.isReviewed) "unreviewed" else row.shouldFlag.toString()
+                ).joinToString(",") { escape(it) })
+            }
+        }
+        if (appDailyUsage.isNotEmpty()) {
+            appendLine()
+            appendLine("app_daily_usage")
+            appendLine("date,app_name,package_name,category,foreground_millis")
+            appDailyUsage.sortedWith(compareBy<AppDailyUsage> { it.dateKey }.thenByDescending { it.foregroundMillis }).forEach { row ->
+                appendLine(listOf(
+                    row.dateKey, row.appLabel, row.packageName, row.category.orEmpty(), row.foregroundMillis.toString()
+                ).joinToString(",") { escape(it) })
+            }
+        }
+        if (hourlyUsage.isNotEmpty()) {
+            appendLine()
+            appendLine("hourly_usage")
+            appendLine("date,hour,foreground_millis")
+            hourlyUsage.sortedWith(compareBy<HourlyUsage> { it.dateKey }.thenBy { it.hour }).forEach { row ->
+                appendLine(listOf(
+                    row.dateKey, row.hour.toString(), row.foregroundMillis.toString()
                 ).joinToString(",") { escape(it) })
             }
         }

@@ -3,6 +3,10 @@ package com.team.wellbeing.ui.screens
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.widget.Toast
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -852,6 +856,8 @@ internal fun ProfileScreen(
     insights: WellbeingInsights,
     onExportClick: () -> Unit,
     onDeleteClick: () -> Unit,
+    lastBackgroundCollectionAt: Long?,
+    onOpenAppSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -869,7 +875,7 @@ internal fun ProfileScreen(
         Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 PrivacyRow("Storage", "Check-ins, daily usage totals, late-night app usage, reviews and tasks are stored in the app's local SQLite database.")
-                PrivacyRow("App usage", "Resilio reads app names and foreground durations for your late-night review. This information stays on this device.")
+                PrivacyRow("App usage", "Daily screen-time totals are aggregated. App names and foreground durations collected for Late Night review are stored locally on this device.")
                 PrivacyRow("Sleep", "Sleep duration and quality are entered by you; they are not automatically detected.")
                 PrivacyRow("Analysis", "Pattern comparisons and recommendations are calculated locally from saved records.")
                 PrivacyRow("Habits and tasks", "Daily practice completions, to-do items and focus-session details are stored locally.")
@@ -893,6 +899,28 @@ internal fun ProfileScreen(
                     fontSize = 11.sp,
                     lineHeight = 17.sp
                 )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Surface(color = ResilioPanel, shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text("BACKGROUND COLLECTION", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                val collectionLabel = lastBackgroundCollectionAt?.let {
+                    DateTimeFormatter.ofPattern("dd MMM yyyy, h:mm a", Locale.getDefault())
+                        .withZone(ZoneId.systemDefault())
+                        .format(Instant.ofEpochMilli(it))
+                } ?: "Not recorded yet"
+                Text("Last background collection: $collectionLabel", color = ResilioWhite, fontSize = 13.sp)
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "Android battery optimisation and some device manufacturers may delay background work. Keep Usage Access enabled for accurate collection.",
+                    color = ResilioMuted, fontSize = 11.sp, lineHeight = 17.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = onOpenAppSettings, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open app settings", color = ResilioWhite)
+                }
             }
         }
         Spacer(Modifier.height(18.dp))

@@ -9,6 +9,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.team.wellbeing.data.DailyCheckIn
 import com.team.wellbeing.data.DailyUsageSnapshot
+import com.team.wellbeing.data.AppDailyUsage
+import com.team.wellbeing.data.HourlyUsage
 import com.team.wellbeing.data.HabitCatalog
 import com.team.wellbeing.data.LateNightAppUsage
 import com.team.wellbeing.data.PhoneUsePurpose
@@ -17,6 +19,7 @@ import com.team.wellbeing.data.UsageObservationStatus
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -140,26 +143,310 @@ class ExampleInstrumentedTest {
 
 
     @Test
-    fun recentUsageRefreshReplacesIncorrectOldDailyTotals() {
+    fun recentUsageRefreshPreservesOlderRowsNotReturnedByAndroid() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val database = ResilioDatabase(context, "resilio-usage-replace-${System.currentTimeMillis()}.db")
+        val databaseName = "resilio-usage-merge-${System.currentTimeMillis()}.db"
+        val database = ResilioDatabase(context, databaseName)
+        val zone = java.time.ZoneId.of("UTC")
         try {
-            database.saveUsageSnapshot(DailyUsageSnapshot("2026-11-28", 18_000_000L, 9, 1_000L))
-            database.saveUsageSnapshot(DailyUsageSnapshot("2026-11-29", 20_000_000L, 8, 2_000L))
-            database.replaceRecentUsageSnapshots(
-                sinceDateKey = "2026-11-28",
-                untilDateKeyExclusive = "2026-12-01",
-                snapshots = listOf(
-                    DailyUsageSnapshot("2026-11-28", 7_200_000L, 5, 3_000L),
-                    DailyUsageSnapshot("2026-11-30", 10_800_000L, 6, 4_000L, UsageObservationStatus.PARTIAL)
-                )
+            database.saveUsageSnapshot(
+                DailyUsageSnapshot("2026-11-28", 18_000_000L, 9, 1_000L, UsageObservationStatus.PARTIAL)
             )
+            database.saveUsageSnapshot(
+                DailyUsageSnapshot("2026-11-29", 20_000_000L, 8, 2_000L, UsageObservationStatus.COMPLETE)
+            )
+
+            repeat(10) {
+                database.mergeUsageSnapshots(
+                    snapshots = listOf(
+                        DailyUsageSnapshot("2026-11-28", 7_200_000L, 5, 3_000L),
+                        DailyUsageSnapshot("2026-11-30", 10_800_000L, 6, 4_000L)
+                    ),
+                    earliestEventTimestampMillis = java.time.Instant.parse("2026-11-27T23:00:00Z").toEpochMilli(),
+                    todayDateKey = "2026-12-01",
+                    zoneId = zone
+                )
+            }
+
             val records = database.getRecentWellbeingRecords("2026-11-28", 10, "2026-12-01")
-            assertEquals(listOf("2026-11-30", "2026-11-28"), records.map { it.dateKey })
+            assertEquals(
+                listOf("2026-11-30", "2026-11-29", "2026-11-28"),
+                records.map { it.dateKey }
+            )
             assertEquals(7_200_000L, records.last().screenTimeMillis)
+            assertEquals(20_000_000L, records[1].screenTimeMillis)
             assertEquals(10_800_000L, records.first().screenTimeMillis)
+            assertEquals(UsageObservationStatus.COMPLETE, records.first().usageObservationStatus)
         } finally {
             database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun incompleteRefreshNeverShrinksCompleteOrPartialHistoricalTotals() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "resilio-usage-partial-${System.currentTimeMillis()}.db"
+        val database = ResilioDatabase(context, databaseName)
+        val zone = java.time.ZoneId.of("UTC")
+        try {
+            database.saveUsageSnapshot(
+                DailyUsageSnapshot("2026-11-28", 8_000_000L, 5, 1_000L, UsageObservationStatus.COMPLETE)
+            )
+            database.saveUsageSnapshot(
+                DailyUsageSnapshot("2026-11-29", 5_000_000L, 4, 2_000L, UsageObservationStatus.PARTIAL)
+            )
+            val earliest = java.time.Instant.parse("2026-11-28T12:00:00Z").toEpochMilli()
+            database.mergeUsageSnapshots(
+                snapshots = listOf(
+                    DailyUsageSnapshot("2026-11-28", 2_000_000L, 2, 3_000L),
+                    DailyUsageSnapshot("2026-11-29", 4_000_000L, 2, 4_000L),
+                    DailyUsageSnapshot("2026-11-30", 1_000_000L, 1, 5_000L)
+                ),
+                earliestEventTimestampMillis = earliest,
+                todayDateKey = "2026-12-01",
+                zoneId = zone
+            )
+
+            val records = database.getRecentWellbeingRecords("2026-11-28", 10, "2026-12-01")
+                .associateBy { it.dateKey }
+            assertEquals(8_000_000L, records.getValue("2026-11-28").screenTimeMillis)
+            assertEquals(UsageObservationStatus.COMPLETE, records.getValue("2026-11-28").usageObservationStatus)
+            assertEquals(5_000_000L, records.getValue("2026-11-29").screenTimeMillis)
+            assertEquals(UsageObservationStatus.PARTIAL, records.getValue("2026-11-29").usageObservationStatus)
+            assertEquals(1_000_000L, records.getValue("2026-11-30").screenTimeMillis)
+            assertEquals(UsageObservationStatus.PARTIAL, records.getValue("2026-11-30").usageObservationStatus)
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun missingOrEmptyUsageQueryDoesNotDeleteOrRewriteSavedHistory() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "resilio-usage-empty-${System.currentTimeMillis()}.db"
+        val database = ResilioDatabase(context, databaseName)
+        try {
+            val original = DailyUsageSnapshot(
+                "2026-11-28", 9_000_000L, 5, 1_000L, UsageObservationStatus.COMPLETE
+            )
+            database.saveUsageSnapshot(original)
+            val written = database.mergeUsageSnapshots(
+                snapshots = emptyList(),
+                earliestEventTimestampMillis = null,
+                todayDateKey = "2026-12-01",
+                zoneId = java.time.ZoneId.of("UTC")
+            )
+            assertTrue(written.isEmpty())
+            val saved = database.getRecentWellbeingRecords("2026-11-28").single()
+            assertEquals(original.totalForegroundMillis, saved.screenTimeMillis)
+            assertEquals(UsageObservationStatus.COMPLETE, saved.usageObservationStatus)
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun collectionKeepsDetailedUsageAtThe180DayBoundaryAndDeletesOnlyOlderChildren() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "resilio-retention-${System.currentTimeMillis()}.db"
+        val database = ResilioDatabase(context, databaseName)
+        val today = java.time.LocalDate.parse("2026-12-16")
+        val cutoff = today.minusDays(180)
+        val older = today.minusDays(181)
+        val zone = java.time.ZoneId.of("UTC")
+        val earliest = older.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        try {
+            val dates = listOf(older, cutoff, today.minusDays(1))
+            val snapshots = dates.mapIndexed { index, date ->
+                DailyUsageSnapshot(date.toString(), (index + 1) * 1_000L, 1, 10L, UsageObservationStatus.COMPLETE)
+            }
+            val apps = dates.map { date ->
+                AppDailyUsage(date.toString(), "reader.app", "Reader", "PRODUCTIVITY", 1_000L)
+            }
+            val hours = dates.map { date ->
+                HourlyUsage(date.toString(), 9, 1_000L)
+            }
+            database.mergeUsageSnapshots(
+                snapshots = snapshots,
+                earliestEventTimestampMillis = earliest,
+                todayDateKey = today.toString(),
+                zoneId = zone,
+                appUsageByDate = apps.groupBy { it.dateKey },
+                hourlyUsageByDate = hours.groupBy { it.dateKey }
+            )
+
+            assertEquals(listOf(cutoff.toString(), today.minusDays(1).toString()), database.getAllAppDailyUsage().map { it.dateKey })
+            assertEquals(listOf(cutoff.toString(), today.minusDays(1).toString()), database.getAllHourlyUsage().map { it.dateKey })
+            assertEquals(3, database.getAllWellbeingRecords().count { it.screenTimeMillis != null })
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun eventCoverageExactlyAtDayStartIsPartialNotComplete() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "resilio-coverage-boundary-${System.currentTimeMillis()}.db"
+        val database = ResilioDatabase(context, databaseName)
+        val date = java.time.LocalDate.parse("2026-11-28")
+        val zone = java.time.ZoneId.of("UTC")
+        val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        try {
+            database.mergeUsageSnapshots(
+                snapshots = listOf(DailyUsageSnapshot(date.toString(), 1_000L, 1, 100L)),
+                earliestEventTimestampMillis = dayStart,
+                todayDateKey = "2026-12-01",
+                zoneId = zone
+            )
+            val record = database.getRecentWellbeingRecords(date.toString()).single()
+            assertEquals(1_000L, record.screenTimeMillis)
+            assertEquals(UsageObservationStatus.PARTIAL, record.usageObservationStatus)
+
+            database.mergeUsageSnapshots(
+                snapshots = listOf(DailyUsageSnapshot(date.toString(), 2_000L, 1, 200L)),
+                earliestEventTimestampMillis = dayStart - 1L,
+                todayDateKey = "2026-12-01",
+                zoneId = zone
+            )
+            val covered = database.getRecentWellbeingRecords(date.toString()).single()
+            assertEquals(2_000L, covered.screenTimeMillis)
+            assertEquals(UsageObservationStatus.COMPLETE, covered.usageObservationStatus)
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun incompleteRefreshDoesNotReplaceDetailedRowsForACompleteParent() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "resilio-child-keep-${System.currentTimeMillis()}.db"
+        val database = ResilioDatabase(context, databaseName)
+        val zone = java.time.ZoneId.of("UTC")
+        val date = java.time.LocalDate.parse("2026-11-28")
+        val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        try {
+            database.mergeUsageSnapshots(
+                snapshots = listOf(DailyUsageSnapshot(date.toString(), 5_000L, 1, 100L)),
+                earliestEventTimestampMillis = start - 1L,
+                todayDateKey = "2026-12-01",
+                zoneId = zone,
+                appUsageByDate = mapOf(date.toString() to listOf(AppDailyUsage(date.toString(), "a.app", "App A", null, 5_000L))),
+                hourlyUsageByDate = mapOf(date.toString() to listOf(HourlyUsage(date.toString(), 9, 5_000L)))
+            )
+            database.mergeUsageSnapshots(
+                snapshots = listOf(DailyUsageSnapshot(date.toString(), 9_000L, 1, 200L)),
+                earliestEventTimestampMillis = start + 1L,
+                todayDateKey = "2026-12-01",
+                zoneId = zone,
+                appUsageByDate = mapOf(date.toString() to listOf(AppDailyUsage(date.toString(), "b.app", "App B", null, 9_000L))),
+                hourlyUsageByDate = mapOf(date.toString() to listOf(HourlyUsage(date.toString(), 10, 9_000L)))
+            )
+
+            assertEquals("a.app", database.getAllAppDailyUsage().single().packageName)
+            assertEquals(9, database.getAllHourlyUsage().single().hour)
+            assertEquals(5_000L, database.getRecentWellbeingRecords(date.toString()).single().screenTimeMillis)
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun databaseVersionOneMigrationPreservesUsageAndAddsNewSchemaOnlyOnce() {
+        val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(baseContext.cacheDir, "resilio-v1-migration-${System.currentTimeMillis()}").apply { mkdirs() }
+        val databaseName = "resilio-v1.db"
+        val legacy = SQLiteDatabase.openOrCreateDatabase(File(directory, databaseName), null)
+        val dateKey = "2024-01-03"
+        try {
+            legacy.execSQL("""CREATE TABLE daily_usage (
+                date_key TEXT PRIMARY KEY NOT NULL,
+                screen_time_millis INTEGER NOT NULL,
+                apps_with_usage INTEGER NOT NULL,
+                sampled_at_millis INTEGER NOT NULL
+            )""".trimIndent())
+            legacy.execSQL("""CREATE TABLE daily_check_ins (
+                date_key TEXT PRIMARY KEY NOT NULL, stress_level INTEGER NOT NULL,
+                sleep_minutes INTEGER NOT NULL, sleep_quality INTEGER NOT NULL,
+                updated_at_millis INTEGER NOT NULL
+            )""".trimIndent())
+            legacy.execSQL("INSERT INTO daily_usage VALUES (?, ?, ?, ?)", arrayOf<Any?>(dateKey, 3_600_000L, 4, 200L))
+            legacy.execSQL("INSERT INTO daily_check_ins VALUES (?, ?, ?, ?, ?)", arrayOf<Any?>(dateKey, 6, 420, 3, 100L))
+            legacy.version = 1
+        } finally {
+            legacy.close()
+        }
+
+        val migrated = ResilioDatabase(IsolatedDatabaseContext(baseContext, directory), databaseName)
+        try {
+            val record = migrated.getRecentWellbeingRecords(dateKey).single()
+            assertEquals(3_600_000L, record.screenTimeMillis)
+            assertEquals(UsageObservationStatus.LEGACY_UNVERIFIED, record.usageObservationStatus)
+            assertEquals(6, record.stressLevel)
+            assertEquals(420, record.sleepMinutes)
+            assertEquals(3, record.sleepQuality)
+            assertEquals(1, record.collectorVersion)
+            migrated.saveUsageSnapshot(DailyUsageSnapshot(dateKey, 4_000_000L, 5, 300L))
+            assertEquals(4_000_000L, migrated.getRecentWellbeingRecords(dateKey).single().screenTimeMillis)
+        } finally {
+            migrated.close()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun databaseVersionsNineAndTenMigrationPreserveExistingRowsAndAddChildTables() {
+        val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+        listOf(9, 10).forEach { version ->
+            val directory = File(baseContext.cacheDir, "resilio-v${version}-migration-${System.currentTimeMillis()}").apply { mkdirs() }
+            val databaseName = "resilio-v${version}.db"
+            val legacy = SQLiteDatabase.openOrCreateDatabase(File(directory, databaseName), null)
+            val dateKey = "2024-02-02"
+            try {
+                legacy.execSQL("""CREATE TABLE daily_usage (
+                    date_key TEXT PRIMARY KEY NOT NULL, screen_time_millis INTEGER NOT NULL,
+                    apps_with_usage INTEGER NOT NULL, sampled_at_millis INTEGER NOT NULL,
+                    observation_status TEXT NOT NULL DEFAULT 'LEGACY_UNVERIFIED'
+                )""".trimIndent())
+                legacy.execSQL("""CREATE TABLE daily_check_ins (
+                    date_key TEXT PRIMARY KEY NOT NULL, stress_level INTEGER NOT NULL,
+                    sleep_minutes INTEGER NOT NULL, sleep_quality INTEGER NOT NULL,
+                    updated_at_millis INTEGER NOT NULL, late_night_phone_minutes INTEGER,
+                    main_phone_purpose TEXT NOT NULL DEFAULT 'UNKNOWN'
+                )""".trimIndent())
+                val activityDetailColumn = if (version == 10) ", activity_detail TEXT" else ""
+                legacy.execSQL("""CREATE TABLE late_night_usage (
+                    date_key TEXT NOT NULL, package_name TEXT NOT NULL, app_label TEXT NOT NULL,
+                    foreground_millis INTEGER NOT NULL, activity TEXT$activityDetailColumn,
+                    intentional INTEGER, productive INTEGER, PRIMARY KEY(date_key, package_name)
+                )""".trimIndent())
+                legacy.execSQL("INSERT INTO daily_usage VALUES (?, ?, ?, ?, ?)", arrayOf<Any?>(dateKey, 5_400_000L, 6, 200L, "COMPLETE"))
+                legacy.execSQL("INSERT INTO daily_check_ins VALUES (?, ?, ?, ?, ?, ?, ?)", arrayOf<Any?>(dateKey, 7, 390, 4, 100L, 45, "STUDY"))
+                legacy.version = version
+            } finally {
+                legacy.close()
+            }
+
+            val migrated = ResilioDatabase(IsolatedDatabaseContext(baseContext, directory), databaseName)
+            try {
+                val record = migrated.getRecentWellbeingRecords(dateKey).single()
+                assertEquals(5_400_000L, record.screenTimeMillis)
+                assertEquals(UsageObservationStatus.COMPLETE, record.usageObservationStatus)
+                assertEquals(7, record.stressLevel)
+                assertEquals(390, record.sleepMinutes)
+                assertEquals(4, record.sleepQuality)
+                assertEquals(1, record.collectorVersion)
+                assertTrue(migrated.getAllAppDailyUsage().isEmpty())
+                assertTrue(migrated.getAllHourlyUsage().isEmpty())
+            } finally {
+                migrated.close()
+                directory.deleteRecursively()
+            }
         }
     }
 
@@ -169,10 +456,32 @@ class ExampleInstrumentedTest {
         val directory = File(baseContext.cacheDir, "resilio-v7-migration-${System.currentTimeMillis()}").apply { mkdirs() }
         val databaseName = "resilio-v7.db"
         val legacy = SQLiteDatabase.openOrCreateDatabase(File(directory, databaseName), null)
-        try { legacy.version = 7 } finally { legacy.close() }
+        val usageDate = "2024-01-07"
+        try {
+            legacy.execSQL("""CREATE TABLE daily_usage (
+                date_key TEXT PRIMARY KEY NOT NULL, screen_time_millis INTEGER NOT NULL,
+                apps_with_usage INTEGER NOT NULL, sampled_at_millis INTEGER NOT NULL,
+                observation_status TEXT NOT NULL DEFAULT 'LEGACY_UNVERIFIED'
+            )""".trimIndent())
+            legacy.execSQL("""CREATE TABLE daily_check_ins (
+                date_key TEXT PRIMARY KEY NOT NULL, stress_level INTEGER NOT NULL,
+                sleep_minutes INTEGER NOT NULL, sleep_quality INTEGER NOT NULL,
+                updated_at_millis INTEGER NOT NULL, late_night_phone_minutes INTEGER,
+                main_phone_purpose TEXT NOT NULL DEFAULT 'UNKNOWN'
+            )""".trimIndent())
+            legacy.execSQL("INSERT INTO daily_usage VALUES (?, ?, ?, ?, ?)", arrayOf<Any?>(usageDate, 2_700_000L, 3, 100L, "COMPLETE"))
+            legacy.execSQL("INSERT INTO daily_check_ins VALUES (?, ?, ?, ?, ?, ?, ?)", arrayOf<Any?>(usageDate, 5, 420, 3, 90L, null, "STUDY"))
+            legacy.version = 7
+        } finally { legacy.close() }
 
         val migrated = ResilioDatabase(IsolatedDatabaseContext(baseContext, directory), databaseName)
         try {
+            val preserved = migrated.getRecentWellbeingRecords(usageDate).single()
+            assertEquals(2_700_000L, preserved.screenTimeMillis)
+            assertEquals(UsageObservationStatus.COMPLETE, preserved.usageObservationStatus)
+            assertEquals(5, preserved.stressLevel)
+            assertEquals(1, preserved.collectorVersion)
+
             val row = LateNightAppUsage("2026-11-30", "reader.app", "Reader", 12 * 60_000L)
             migrated.replaceLateNightUsage(listOf(row))
             assertEquals(row, migrated.getLateNightUsage("2026-11-30").single())
@@ -357,6 +666,17 @@ class ExampleInstrumentedTest {
         try {
             database.saveCheckIn(DailyCheckIn(dateKey, 5, 420, 3, System.currentTimeMillis()))
             database.saveUsageSnapshot(DailyUsageSnapshot(dateKey, 2_000L, 2, System.currentTimeMillis()))
+            val zone = java.time.ZoneId.of("UTC")
+            val usageDateKey = java.time.LocalDate.now(zone).minusDays(1).toString()
+            database.mergeUsageSnapshots(
+                snapshots = listOf(DailyUsageSnapshot(usageDateKey, 3_000L, 2, System.currentTimeMillis())),
+                earliestEventTimestampMillis = java.time.Instant.parse("2026-01-01T00:00:00Z").toEpochMilli(),
+                todayDateKey = java.time.LocalDate.now(zone).toString(),
+                zoneId = zone,
+                appUsageByDate = mapOf(usageDateKey to listOf(AppDailyUsage(usageDateKey, "example.app", "Example", null, 3_000L))),
+                hourlyUsageByDate = mapOf(usageDateKey to listOf(HourlyUsage(usageDateKey, 9, 3_000L)))
+            )
+            database.saveLastBackgroundCollectionAt(System.currentTimeMillis())
             database.setHabitCompleted(dateKey, "phone_free_pause", true)
             database.addDailyPractice("Custom practice", "Remove this custom item", "10 minutes")
             database.addFocusTask("Remove this focus task")
@@ -366,6 +686,9 @@ class ExampleInstrumentedTest {
             assertEquals(null, database.getCheckIn(dateKey))
             assertEquals(emptyList<com.team.wellbeing.data.DailyWellbeingRecord>(), database.getAllWellbeingRecords())
             assertEquals(emptyMap<String, Set<String>>(), database.getHabitCompletionsByDate())
+            assertTrue(database.getAllAppDailyUsage().isEmpty())
+            assertTrue(database.getAllHourlyUsage().isEmpty())
+            assertNull(database.getLastBackgroundCollectionAt())
             assertEquals(0, database.getFocusTasks().size)
             assertEquals(HabitCatalog.all.map { it.id }.toSet(), database.getDailyPractices().map { it.id }.toSet())
         } finally {

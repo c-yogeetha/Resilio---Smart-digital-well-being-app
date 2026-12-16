@@ -4,13 +4,16 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Offline-first SQLite store for check-ins and privacy-preserving daily usage totals.
  * The date is the primary key so a refresh updates that day's aggregate.
  */
 class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
-    SQLiteOpenHelper(context.applicationContext, databaseName, null, DATABASE_VERSION) {
+    SQLiteOpenHelper(context.applicationContext, databaseName, null, DATABASE_VERSION),
+    UsageSnapshotStore {
 
     override fun onCreate(db: SQLiteDatabase) {
         createCheckInsTable(db)
@@ -21,12 +24,15 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
         seedDefaultPractices(db)
         createLateNightUsageTable(db)
         createLateNightWindowsTable(db)
+        createAppDailyUsageTable(db)
+        createHourlyUsageTable(db)
+        createCollectionMetadataTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) {
-            createDailyUsageTable(db)
-        }
+        // Ensure the table exists before checking or adding columns. IF NOT EXISTS
+        // preserves the records and columns of every existing installation.
+        createDailyUsageTable(db)
         if (oldVersion < 3) {
             createHabitCompletionsTable(db)
         }
@@ -35,16 +41,16 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
             createFocusTasksTable(db)
             seedDefaultPractices(db)
         }
-        if (oldVersion in 2 until 5) {
-            db.execSQL(
-                "ALTER TABLE $TABLE_DAILY_USAGE ADD COLUMN $COLUMN_USAGE_STATUS TEXT NOT NULL DEFAULT '${UsageObservationStatus.LEGACY_UNVERIFIED.name}'"
-            )
-        }
+        // IF NOT EXISTS may leave a pre-existing table unchanged, so inspect columns.
+        addColumnIfMissing(
+            db, TABLE_DAILY_USAGE, COLUMN_USAGE_STATUS,
+            "TEXT NOT NULL DEFAULT '${UsageObservationStatus.LEGACY_UNVERIFIED.name}'"
+        )
         if (oldVersion in 4..6) {
-            db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN scheduled_at_millis INTEGER")
-            db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 25")
-            db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN session_started_at_millis INTEGER")
-            db.execSQL("ALTER TABLE $TABLE_FOCUS_TASKS ADD COLUMN session_completed_at_millis INTEGER")
+            addColumnIfMissing(db, TABLE_FOCUS_TASKS, "scheduled_at_millis", "INTEGER")
+            addColumnIfMissing(db, TABLE_FOCUS_TASKS, "duration_minutes", "INTEGER NOT NULL DEFAULT 25")
+            addColumnIfMissing(db, TABLE_FOCUS_TASKS, "session_started_at_millis", "INTEGER")
+            addColumnIfMissing(db, TABLE_FOCUS_TASKS, "session_completed_at_millis", "INTEGER")
         }
         if (oldVersion < 8) {
             createLateNightUsageTable(db)
@@ -53,14 +59,48 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
             createLateNightWindowsTable(db)
         }
         if (oldVersion in 8..9) {
-            db.execSQL("ALTER TABLE $TABLE_LATE_NIGHT_USAGE ADD COLUMN activity_detail TEXT")
+            addColumnIfMissing(db, TABLE_LATE_NIGHT_USAGE, "activity_detail", "TEXT")
         }
         if (oldVersion < 6) {
-            db.execSQL("ALTER TABLE $TABLE_CHECK_INS ADD COLUMN $COLUMN_LATE_NIGHT_MINUTES INTEGER")
-            db.execSQL(
-                "ALTER TABLE $TABLE_CHECK_INS ADD COLUMN $COLUMN_MAIN_PHONE_PURPOSE TEXT NOT NULL DEFAULT '${PhoneUsePurpose.UNKNOWN.name}'"
+            addColumnIfMissing(db, TABLE_CHECK_INS, COLUMN_LATE_NIGHT_MINUTES, "INTEGER")
+            addColumnIfMissing(
+                db, TABLE_CHECK_INS, COLUMN_MAIN_PHONE_PURPOSE,
+                "TEXT NOT NULL DEFAULT '${PhoneUsePurpose.UNKNOWN.name}'"
             )
         }
+
+        if (oldVersion < 11) {
+            // Very old migrations may already have created daily_usage with the new
+            // schema. Guard every ALTER TABLE with PRAGMA table_info to avoid duplicates.
+            addColumnIfMissing(db, TABLE_DAILY_USAGE, COLUMN_COLLECTOR_VERSION, "INTEGER NOT NULL DEFAULT 1")
+            addColumnIfMissing(db, TABLE_DAILY_USAGE, COLUMN_UNLOCK_COUNT, "INTEGER")
+            addColumnIfMissing(db, TABLE_DAILY_USAGE, COLUMN_FIRST_USE_MINUTE, "INTEGER")
+            addColumnIfMissing(db, TABLE_DAILY_USAGE, COLUMN_LAST_USE_MINUTE, "INTEGER")
+            addColumnIfMissing(db, TABLE_DAILY_USAGE, COLUMN_LONGEST_SESSION_MILLIS, "INTEGER")
+            createAppDailyUsageTable(db)
+            createHourlyUsageTable(db)
+            createCollectionMetadataTable(db)
+        }
+    }
+
+    private fun addColumnIfMissing(
+        db: SQLiteDatabase,
+        table: String,
+        column: String,
+        definition: String
+    ) {
+        val exists = db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow("name")
+            var found = false
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameIndex) == column) {
+                    found = true
+                    break
+                }
+            }
+            found
+        }
+        if (!exists) db.execSQL("ALTER TABLE $table ADD COLUMN $column $definition")
     }
 
     private fun createCheckInsTable(db: SQLiteDatabase) {
@@ -87,10 +127,44 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 $COLUMN_SCREEN_TIME_MILLIS INTEGER NOT NULL,
                 $COLUMN_APPS_WITH_USAGE INTEGER NOT NULL,
                 $COLUMN_SAMPLED_AT INTEGER NOT NULL,
-                $COLUMN_USAGE_STATUS TEXT NOT NULL DEFAULT '${UsageObservationStatus.LEGACY_UNVERIFIED.name}'
+                $COLUMN_USAGE_STATUS TEXT NOT NULL DEFAULT '${UsageObservationStatus.LEGACY_UNVERIFIED.name}',
+                $COLUMN_COLLECTOR_VERSION INTEGER NOT NULL DEFAULT 1,
+                $COLUMN_UNLOCK_COUNT INTEGER,
+                $COLUMN_FIRST_USE_MINUTE INTEGER,
+                $COLUMN_LAST_USE_MINUTE INTEGER,
+                $COLUMN_LONGEST_SESSION_MILLIS INTEGER
             )
             """.trimIndent()
         )
+    }
+
+
+
+    private fun createAppDailyUsageTable(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS $TABLE_APP_DAILY_USAGE (
+            date_key TEXT NOT NULL,
+            package_name TEXT NOT NULL,
+            app_label TEXT NOT NULL,
+            category TEXT,
+            foreground_millis INTEGER NOT NULL,
+            PRIMARY KEY(date_key, package_name)
+        )""".trimIndent())
+    }
+
+    private fun createHourlyUsageTable(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS $TABLE_HOURLY_USAGE (
+            date_key TEXT NOT NULL,
+            hour INTEGER NOT NULL CHECK(hour >= 0 AND hour <= 23),
+            foreground_millis INTEGER NOT NULL,
+            PRIMARY KEY(date_key, hour)
+        )""".trimIndent())
+    }
+
+    private fun createCollectionMetadataTable(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS $TABLE_COLLECTION_METADATA (
+            key TEXT PRIMARY KEY NOT NULL,
+            long_value INTEGER NOT NULL
+        )""".trimIndent())
     }
 
     private fun createHabitCompletionsTable(db: SQLiteDatabase) {
@@ -441,50 +515,185 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
             )
         }
 
-    /** Replaces the queried window so stale totals from the old bucket-based collector are not retained. */
-    fun replaceRecentUsageSnapshots(
-        sinceDateKey: String,
-        untilDateKeyExclusive: String,
-        snapshots: List<DailyUsageSnapshot>
-    ) {
-        writableDatabase.beginTransaction()
+    /**
+     * Merges only observations supported by their event coverage. Collection never
+     * deletes a daily_usage row; explicit Delete all local data is the only purge.
+     *
+     * Child app/hour rows are replaced only when their parent aggregate is written,
+     * in the same SQLite transaction.
+     */
+    override fun mergeUsageSnapshots(
+        snapshots: List<DailyUsageSnapshot>,
+        earliestEventTimestampMillis: Long?,
+        todayDateKey: String,
+        zoneId: ZoneId,
+        appUsageByDate: Map<String, List<AppDailyUsage>>,
+        hourlyUsageByDate: Map<String, List<HourlyUsage>>
+    ): Set<String> {
+        if (earliestEventTimestampMillis == null || snapshots.isEmpty()) return emptySet()
+        val db = writableDatabase
+        val writtenDates = linkedSetOf<String>()
+        db.beginTransaction()
         try {
-            writableDatabase.delete(
-                TABLE_DAILY_USAGE,
-                "$COLUMN_DATE_KEY >= ? AND $COLUMN_DATE_KEY < ?",
-                arrayOf(sinceDateKey, untilDateKeyExclusive)
-            )
-            snapshots.forEach { snapshot ->
-                val values = ContentValues().apply {
-                    put(COLUMN_DATE_KEY, snapshot.dateKey)
-                    put(COLUMN_SCREEN_TIME_MILLIS, snapshot.totalForegroundMillis.coerceAtLeast(0L))
-                    put(COLUMN_APPS_WITH_USAGE, snapshot.appsWithUsage.coerceAtLeast(0))
-                    put(COLUMN_SAMPLED_AT, snapshot.sampledAtMillis)
-                    put(COLUMN_USAGE_STATUS, snapshot.observationStatus.name)
+            snapshots.forEach { incoming ->
+                val existing = getUsageSnapshot(incoming.dateKey, db)
+                val dayStart = LocalDate.parse(incoming.dateKey)
+                    .atStartOfDay(zoneId).toInstant().toEpochMilli()
+                val decision = mergeUsage(
+                    existing = existing,
+                    incoming = incoming,
+                    isToday = incoming.dateKey == todayDateKey,
+                    isFullyCovered = earliestEventTimestampMillis < dayStart
+                )
+                if (decision.action == UsageMergeAction.WRITE) {
+                    val snapshot = requireNotNull(decision.snapshot)
+                    db.insertWithOnConflict(
+                        TABLE_DAILY_USAGE,
+                        null,
+                        usageSnapshotValues(snapshot),
+                        SQLiteDatabase.CONFLICT_REPLACE
+                    )
+
+                    // Keep aggregate and attribution rows transactionally consistent.
+                    db.delete(TABLE_APP_DAILY_USAGE, "$COLUMN_DATE_KEY = ?", arrayOf(snapshot.dateKey))
+                    db.delete(TABLE_HOURLY_USAGE, "$COLUMN_DATE_KEY = ?", arrayOf(snapshot.dateKey))
+                    appUsageByDate[snapshot.dateKey].orEmpty().forEach { row ->
+                        require(row.dateKey == snapshot.dateKey) { "App usage child date must match its daily snapshot" }
+                        val values = ContentValues().apply {
+                            put(COLUMN_DATE_KEY, row.dateKey)
+                            put(COLUMN_PACKAGE_NAME, row.packageName)
+                            put(COLUMN_APP_LABEL, row.appLabel)
+                            put(COLUMN_CATEGORY, row.category)
+                            put(COLUMN_FOREGROUND_MILLIS, row.foregroundMillis.coerceAtLeast(0L))
+                        }
+                        db.insertOrThrow(TABLE_APP_DAILY_USAGE, null, values)
+                    }
+                    hourlyUsageByDate[snapshot.dateKey].orEmpty().forEach { row ->
+                        require(row.dateKey == snapshot.dateKey) { "Hourly usage child date must match its daily snapshot" }
+                        require(row.hour in 0..23) { "hour must be between 0 and 23" }
+                        val values = ContentValues().apply {
+                            put(COLUMN_DATE_KEY, row.dateKey)
+                            put(COLUMN_HOUR, row.hour)
+                            put(COLUMN_FOREGROUND_MILLIS, row.foregroundMillis.coerceAtLeast(0L))
+                        }
+                        db.insertOrThrow(TABLE_HOURLY_USAGE, null, values)
+                    }
+                    writtenDates += snapshot.dateKey
                 }
-                writableDatabase.insertOrThrow(TABLE_DAILY_USAGE, null, values)
             }
-            writableDatabase.setTransactionSuccessful()
+
+            // Detailed attribution is retained for 180 days; daily aggregates remain
+            // available for long-term trends and check-in comparisons.
+            val retentionCutoff = LocalDate.parse(todayDateKey).minusDays(180).toString()
+            db.delete(TABLE_APP_DAILY_USAGE, "$COLUMN_DATE_KEY < ?", arrayOf(retentionCutoff))
+            db.delete(TABLE_HOURLY_USAGE, "$COLUMN_DATE_KEY < ?", arrayOf(retentionCutoff))
+            db.setTransactionSuccessful()
         } finally {
-            writableDatabase.endTransaction()
+            db.endTransaction()
         }
+        return writtenDates
+    }
+
+    private fun getUsageSnapshot(dateKey: String, db: SQLiteDatabase): DailyUsageSnapshot? =
+        db.query(
+            TABLE_DAILY_USAGE,
+            arrayOf(
+                COLUMN_DATE_KEY, COLUMN_SCREEN_TIME_MILLIS, COLUMN_APPS_WITH_USAGE,
+                COLUMN_SAMPLED_AT, COLUMN_USAGE_STATUS, COLUMN_COLLECTOR_VERSION,
+                COLUMN_UNLOCK_COUNT, COLUMN_FIRST_USE_MINUTE, COLUMN_LAST_USE_MINUTE,
+                COLUMN_LONGEST_SESSION_MILLIS
+            ),
+            "$COLUMN_DATE_KEY = ?",
+            arrayOf(dateKey),
+            null, null, null, "1"
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            DailyUsageSnapshot(
+                dateKey = cursor.getString(0),
+                totalForegroundMillis = cursor.getLong(1),
+                appsWithUsage = cursor.getInt(2),
+                sampledAtMillis = cursor.getLong(3),
+                observationStatus = UsageObservationStatus.valueOf(cursor.getString(4)),
+                collectorVersion = cursor.getInt(5),
+                unlockCount = if (cursor.isNull(6)) null else cursor.getInt(6),
+                firstUseMinute = if (cursor.isNull(7)) null else cursor.getInt(7),
+                lastUseMinute = if (cursor.isNull(8)) null else cursor.getInt(8),
+                longestSessionMillis = if (cursor.isNull(9)) null else cursor.getLong(9)
+            )
+        }
+
+    private fun usageSnapshotValues(snapshot: DailyUsageSnapshot) = ContentValues().apply {
+        put(COLUMN_DATE_KEY, snapshot.dateKey)
+        put(COLUMN_SCREEN_TIME_MILLIS, snapshot.totalForegroundMillis.coerceAtLeast(0L))
+        put(COLUMN_APPS_WITH_USAGE, snapshot.appsWithUsage.coerceAtLeast(0))
+        put(COLUMN_SAMPLED_AT, snapshot.sampledAtMillis)
+        put(COLUMN_USAGE_STATUS, snapshot.observationStatus.name)
+        put(COLUMN_COLLECTOR_VERSION, snapshot.collectorVersion.coerceAtLeast(1))
+        snapshot.unlockCount?.let { put(COLUMN_UNLOCK_COUNT, it) } ?: putNull(COLUMN_UNLOCK_COUNT)
+        snapshot.firstUseMinute?.let { put(COLUMN_FIRST_USE_MINUTE, it) } ?: putNull(COLUMN_FIRST_USE_MINUTE)
+        snapshot.lastUseMinute?.let { put(COLUMN_LAST_USE_MINUTE, it) } ?: putNull(COLUMN_LAST_USE_MINUTE)
+        snapshot.longestSessionMillis?.let { put(COLUMN_LONGEST_SESSION_MILLIS, it) } ?: putNull(COLUMN_LONGEST_SESSION_MILLIS)
     }
 
     fun saveUsageSnapshot(snapshot: DailyUsageSnapshot) {
-        val values = ContentValues().apply {
-            put(COLUMN_DATE_KEY, snapshot.dateKey)
-            put(COLUMN_SCREEN_TIME_MILLIS, snapshot.totalForegroundMillis.coerceAtLeast(0L))
-            put(COLUMN_APPS_WITH_USAGE, snapshot.appsWithUsage.coerceAtLeast(0))
-            put(COLUMN_SAMPLED_AT, snapshot.sampledAtMillis)
-            put(COLUMN_USAGE_STATUS, snapshot.observationStatus.name)
-        }
         writableDatabase.insertWithOnConflict(
             TABLE_DAILY_USAGE,
             null,
-            values,
+            usageSnapshotValues(snapshot),
             SQLiteDatabase.CONFLICT_REPLACE
         )
     }
+
+    override fun saveLastBackgroundCollectionAt(timestampMillis: Long) {
+        val values = ContentValues().apply {
+            put(COLUMN_METADATA_KEY, LAST_BACKGROUND_COLLECTION_KEY)
+            put(COLUMN_METADATA_LONG_VALUE, timestampMillis)
+        }
+        writableDatabase.insertWithOnConflict(
+            TABLE_COLLECTION_METADATA, null, values, SQLiteDatabase.CONFLICT_REPLACE
+        )
+    }
+
+    fun getLastBackgroundCollectionAt(): Long? =
+        readableDatabase.query(
+            TABLE_COLLECTION_METADATA,
+            arrayOf(COLUMN_METADATA_LONG_VALUE),
+            "$COLUMN_METADATA_KEY = ?",
+            arrayOf(LAST_BACKGROUND_COLLECTION_KEY),
+            null, null, null, "1"
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+
+    fun getAllAppDailyUsage(): List<AppDailyUsage> =
+        readableDatabase.query(
+            TABLE_APP_DAILY_USAGE,
+            arrayOf(COLUMN_DATE_KEY, COLUMN_PACKAGE_NAME, COLUMN_APP_LABEL, COLUMN_CATEGORY, COLUMN_FOREGROUND_MILLIS),
+            null, null, null, null, "$COLUMN_DATE_KEY ASC, $COLUMN_FOREGROUND_MILLIS DESC"
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(
+                    AppDailyUsage(
+                        dateKey = cursor.getString(0),
+                        packageName = cursor.getString(1),
+                        appLabel = cursor.getString(2),
+                        category = if (cursor.isNull(3)) null else cursor.getString(3),
+                        foregroundMillis = cursor.getLong(4)
+                    )
+                )
+            }
+        }
+
+    fun getAllHourlyUsage(): List<HourlyUsage> =
+        readableDatabase.query(
+            TABLE_HOURLY_USAGE,
+            arrayOf(COLUMN_DATE_KEY, COLUMN_HOUR, COLUMN_FOREGROUND_MILLIS),
+            null, null, null, null, "$COLUMN_DATE_KEY ASC, $COLUMN_HOUR ASC"
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(
+                    HourlyUsage(cursor.getString(0), cursor.getInt(1), cursor.getLong(2))
+                )
+            }
+        }
 
     fun getRecentWellbeingRecords(
         sinceDateKey: String,
@@ -497,6 +706,11 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 dates.$COLUMN_DATE_KEY AS date_key,
                 usage.$COLUMN_SCREEN_TIME_MILLIS AS screen_time_millis,
                 usage.$COLUMN_USAGE_STATUS AS usage_status,
+                usage.$COLUMN_COLLECTOR_VERSION AS collector_version,
+                usage.$COLUMN_UNLOCK_COUNT AS unlock_count,
+                usage.$COLUMN_FIRST_USE_MINUTE AS first_use_minute,
+                usage.$COLUMN_LAST_USE_MINUTE AS last_use_minute,
+                usage.$COLUMN_LONGEST_SESSION_MILLIS AS longest_session_millis,
                 checkins.$COLUMN_STRESS AS stress_level,
                 checkins.$COLUMN_SLEEP_MINUTES AS sleep_minutes,
                 checkins.$COLUMN_SLEEP_QUALITY AS sleep_quality,
@@ -525,6 +739,11 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 val date = cursor.getColumnIndexOrThrow("date_key")
                 val screen = cursor.getColumnIndexOrThrow("screen_time_millis")
                 val status = cursor.getColumnIndexOrThrow("usage_status")
+                val collectorVersion = cursor.getColumnIndexOrThrow("collector_version")
+                val unlockCount = cursor.getColumnIndexOrThrow("unlock_count")
+                val firstUseMinute = cursor.getColumnIndexOrThrow("first_use_minute")
+                val lastUseMinute = cursor.getColumnIndexOrThrow("last_use_minute")
+                val longestSessionMillis = cursor.getColumnIndexOrThrow("longest_session_millis")
                 val stress = cursor.getColumnIndexOrThrow("stress_level")
                 val sleep = cursor.getColumnIndexOrThrow("sleep_minutes")
                 val quality = cursor.getColumnIndexOrThrow("sleep_quality")
@@ -540,7 +759,12 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                         usageObservationStatus = if (cursor.isNull(status)) null else UsageObservationStatus.valueOf(cursor.getString(status)),
                         lateNightPhoneMinutes = if (cursor.isNull(lateNight)) null else cursor.getInt(lateNight),
                         mainPhonePurpose = if (cursor.isNull(purpose)) PhoneUsePurpose.UNKNOWN else
-                            runCatching { PhoneUsePurpose.valueOf(cursor.getString(purpose)) }.getOrDefault(PhoneUsePurpose.UNKNOWN)
+                            runCatching { PhoneUsePurpose.valueOf(cursor.getString(purpose)) }.getOrDefault(PhoneUsePurpose.UNKNOWN),
+                        collectorVersion = if (cursor.isNull(collectorVersion)) null else cursor.getInt(collectorVersion),
+                        unlockCount = if (cursor.isNull(unlockCount)) null else cursor.getInt(unlockCount),
+                        firstUseMinute = if (cursor.isNull(firstUseMinute)) null else cursor.getInt(firstUseMinute),
+                        lastUseMinute = if (cursor.isNull(lastUseMinute)) null else cursor.getInt(lastUseMinute),
+                        longestSessionMillis = if (cursor.isNull(longestSessionMillis)) null else cursor.getLong(longestSessionMillis)
                     )
                 )
             }
@@ -554,6 +778,11 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 dates.$COLUMN_DATE_KEY AS date_key,
                 usage.$COLUMN_SCREEN_TIME_MILLIS AS screen_time_millis,
                 usage.$COLUMN_USAGE_STATUS AS usage_status,
+                usage.$COLUMN_COLLECTOR_VERSION AS collector_version,
+                usage.$COLUMN_UNLOCK_COUNT AS unlock_count,
+                usage.$COLUMN_FIRST_USE_MINUTE AS first_use_minute,
+                usage.$COLUMN_LAST_USE_MINUTE AS last_use_minute,
+                usage.$COLUMN_LONGEST_SESSION_MILLIS AS longest_session_millis,
                 checkins.$COLUMN_STRESS AS stress_level,
                 checkins.$COLUMN_SLEEP_MINUTES AS sleep_minutes,
                 checkins.$COLUMN_SLEEP_QUALITY AS sleep_quality,
@@ -565,6 +794,10 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 SELECT $COLUMN_DATE_KEY FROM $TABLE_CHECK_INS
                 UNION
                 SELECT $COLUMN_DATE_KEY FROM $TABLE_HABIT_COMPLETIONS
+                UNION
+                SELECT $COLUMN_DATE_KEY FROM $TABLE_APP_DAILY_USAGE
+                UNION
+                SELECT $COLUMN_DATE_KEY FROM $TABLE_HOURLY_USAGE
             ) AS dates
             LEFT JOIN $TABLE_DAILY_USAGE AS usage
                 ON usage.$COLUMN_DATE_KEY = dates.$COLUMN_DATE_KEY
@@ -578,6 +811,11 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                 val dateIndex = cursor.getColumnIndexOrThrow("date_key")
                 val screenTimeIndex = cursor.getColumnIndexOrThrow("screen_time_millis")
                 val usageStatusIndex = cursor.getColumnIndexOrThrow("usage_status")
+                val collectorVersionIndex = cursor.getColumnIndexOrThrow("collector_version")
+                val unlockCountIndex = cursor.getColumnIndexOrThrow("unlock_count")
+                val firstUseMinuteIndex = cursor.getColumnIndexOrThrow("first_use_minute")
+                val lastUseMinuteIndex = cursor.getColumnIndexOrThrow("last_use_minute")
+                val longestSessionMillisIndex = cursor.getColumnIndexOrThrow("longest_session_millis")
                 val stressIndex = cursor.getColumnIndexOrThrow("stress_level")
                 val sleepIndex = cursor.getColumnIndexOrThrow("sleep_minutes")
                 val qualityIndex = cursor.getColumnIndexOrThrow("sleep_quality")
@@ -594,7 +832,12 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                             usageObservationStatus = if (cursor.isNull(usageStatusIndex)) null else UsageObservationStatus.valueOf(cursor.getString(usageStatusIndex)),
                             lateNightPhoneMinutes = if (cursor.isNull(lateNightIndex)) null else cursor.getInt(lateNightIndex),
                             mainPhonePurpose = if (cursor.isNull(purposeIndex)) PhoneUsePurpose.UNKNOWN else
-                                runCatching { PhoneUsePurpose.valueOf(cursor.getString(purposeIndex)) }.getOrDefault(PhoneUsePurpose.UNKNOWN)
+                                runCatching { PhoneUsePurpose.valueOf(cursor.getString(purposeIndex)) }.getOrDefault(PhoneUsePurpose.UNKNOWN),
+                            collectorVersion = if (cursor.isNull(collectorVersionIndex)) null else cursor.getInt(collectorVersionIndex),
+                            unlockCount = if (cursor.isNull(unlockCountIndex)) null else cursor.getInt(unlockCountIndex),
+                            firstUseMinute = if (cursor.isNull(firstUseMinuteIndex)) null else cursor.getInt(firstUseMinuteIndex),
+                            lastUseMinute = if (cursor.isNull(lastUseMinuteIndex)) null else cursor.getInt(lastUseMinuteIndex),
+                            longestSessionMillis = if (cursor.isNull(longestSessionMillisIndex)) null else cursor.getLong(longestSessionMillisIndex)
                         )
                     )
                 }
@@ -632,6 +875,9 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
             writableDatabase.delete(TABLE_DAILY_USAGE, null, null)
             writableDatabase.delete(TABLE_LATE_NIGHT_USAGE, null, null)
             writableDatabase.delete(TABLE_LATE_NIGHT_WINDOWS, null, null)
+            writableDatabase.delete(TABLE_APP_DAILY_USAGE, null, null)
+            writableDatabase.delete(TABLE_HOURLY_USAGE, null, null)
+            writableDatabase.delete(TABLE_COLLECTION_METADATA, null, null)
             writableDatabase.delete(TABLE_HABIT_COMPLETIONS, null, null)
             writableDatabase.delete(TABLE_FOCUS_TASKS, null, null)
             writableDatabase.delete(TABLE_DAILY_PRACTICES, null, null)
@@ -644,7 +890,7 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
 
     companion object {
         private const val DATABASE_NAME = "resilio_local.db"
-        private const val DATABASE_VERSION = 10
+        private const val DATABASE_VERSION = 11
 
         private const val TABLE_CHECK_INS = "daily_check_ins"
         private const val TABLE_DAILY_USAGE = "daily_usage"
@@ -653,6 +899,9 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
         private const val TABLE_FOCUS_TASKS = "focus_tasks"
         private const val TABLE_LATE_NIGHT_USAGE = "late_night_usage"
         private const val TABLE_LATE_NIGHT_WINDOWS = "late_night_windows"
+        private const val TABLE_APP_DAILY_USAGE = "app_daily_usage"
+        private const val TABLE_HOURLY_USAGE = "hourly_usage"
+        private const val TABLE_COLLECTION_METADATA = "collection_metadata"
 
         private const val COLUMN_DATE_KEY = "date_key"
         private const val COLUMN_STRESS = "stress_level"
@@ -666,6 +915,19 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
         private const val COLUMN_APPS_WITH_USAGE = "apps_with_usage"
         private const val COLUMN_SAMPLED_AT = "sampled_at_millis"
         private const val COLUMN_USAGE_STATUS = "observation_status"
+        private const val COLUMN_COLLECTOR_VERSION = "collector_version"
+        private const val COLUMN_UNLOCK_COUNT = "unlock_count"
+        private const val COLUMN_FIRST_USE_MINUTE = "first_use_minute"
+        private const val COLUMN_LAST_USE_MINUTE = "last_use_minute"
+        private const val COLUMN_LONGEST_SESSION_MILLIS = "longest_session_millis"
+        private const val COLUMN_PACKAGE_NAME = "package_name"
+        private const val COLUMN_APP_LABEL = "app_label"
+        private const val COLUMN_CATEGORY = "category"
+        private const val COLUMN_FOREGROUND_MILLIS = "foreground_millis"
+        private const val COLUMN_HOUR = "hour"
+        private const val COLUMN_METADATA_KEY = "key"
+        private const val COLUMN_METADATA_LONG_VALUE = "long_value"
+        private const val LAST_BACKGROUND_COLLECTION_KEY = "last_background_collection_millis"
         private const val COLUMN_HABIT_ID = "habit_id"
         private const val COLUMN_HABIT_COMPLETED_AT = "completed_at_millis"
     }
