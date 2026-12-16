@@ -204,7 +204,7 @@ class ExampleInstrumentedTest {
             database.saveUsageSnapshot(
                 DailyUsageSnapshot("2026-11-29", 5_000_000L, 4, 2_000L, UsageObservationStatus.PARTIAL)
             )
-            val earliest = java.time.Instant.parse("2026-11-28T12:00:00Z").toEpochMilli()
+            val earliest = java.time.Instant.parse("2026-11-30T12:00:00Z").toEpochMilli()
             database.mergeUsageSnapshots(
                 snapshots = listOf(
                     DailyUsageSnapshot("2026-11-28", 2_000_000L, 2, 3_000L),
