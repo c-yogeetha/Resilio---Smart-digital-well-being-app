@@ -99,6 +99,30 @@ class WellbeingAnalyzerTest {
     }
 
     @Test
+    fun partialUsageRemainsVisibleButIsExcludedFromAveragesAndMatchedPatterns() {
+        val partial = record("2026-11-30", 12, 10, 240)
+            .copy(usageObservationStatus = UsageObservationStatus.PARTIAL)
+        val result = WellbeingAnalyzer.analyze(
+            listOf(
+                record("2026-11-29", 2, 4),
+                record("2026-11-28", 3, 5),
+                record("2026-11-27", 4, 6),
+                partial
+            )
+        )
+
+        assertEquals(3, result.screenTimeDays)
+        assertEquals(3, result.matchedDays)
+        assertEquals(3L * 60L * 60L * 1000L, result.averageScreenTimeMillis)
+        assertEquals(375, result.averageSleepMinutes)
+        assertEquals(6.25f, result.averageStress!!, 0.001f)
+        val visiblePartial = result.records.single { it.dateKey == "2026-11-30" }
+        assertEquals(12L * 60L * 60L * 1000L, visiblePartial.screenTimeMillis)
+        assertEquals(UsageObservationStatus.PARTIAL, visiblePartial.usageObservationStatus)
+        assertTrue(result.patternSummary.contains("Not enough matched days"))
+    }
+
+    @Test
     fun legacyUnverifiedScreenTimeIsNotIncludedInInsightsOrRecentLogs() {
         val result = WellbeingAnalyzer.analyze(
             listOf(
@@ -127,6 +151,7 @@ class WellbeingAnalyzerTest {
         screenTimeMillis = screenHours.toLong() * 60L * 60L * 1000L,
         stressLevel = stress,
         sleepMinutes = sleepMinutes,
-        sleepQuality = 3
+        sleepQuality = 3,
+        usageObservationStatus = UsageObservationStatus.COMPLETE
     )
 }

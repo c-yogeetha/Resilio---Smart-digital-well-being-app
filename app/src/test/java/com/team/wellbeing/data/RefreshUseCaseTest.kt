@@ -38,8 +38,8 @@ class RefreshUseCaseTest {
             earliestEventTimestampMillis: Long?,
             todayDateKey: String,
             zoneId: ZoneId,
-            appUsageByDate: Map<String, List<AppDailyUsage>>,
-            hourlyUsageByDate: Map<String, List<HourlyUsage>>
+            appUsageByDate: Map<String, List<AppDailyUsage>>?,
+            hourlyUsageByDate: Map<String, List<HourlyUsage>>?
         ): Set<String> {
             mergeCalls++
             receivedSnapshots = snapshots

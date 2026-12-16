@@ -10,8 +10,8 @@ interface UsageSnapshotStore {
         earliestEventTimestampMillis: Long?,
         todayDateKey: String,
         zoneId: ZoneId,
-        appUsageByDate: Map<String, List<AppDailyUsage>> = emptyMap(),
-        hourlyUsageByDate: Map<String, List<HourlyUsage>> = emptyMap()
+        appUsageByDate: Map<String, List<AppDailyUsage>>? = null,
+        hourlyUsageByDate: Map<String, List<HourlyUsage>>? = null
     ): Set<String>
 
     fun saveLastBackgroundCollectionAt(timestampMillis: Long)

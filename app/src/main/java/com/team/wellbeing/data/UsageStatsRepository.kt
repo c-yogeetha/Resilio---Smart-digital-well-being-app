@@ -145,8 +145,8 @@ internal class AndroidUsageEventSource(context: Context) : UsageEventSource {
  * Insights may request up to 30 days; the personal baseline still uses its own
  * shorter configured window. Empty results are unavailable, not zero.
  *
- * This collector computes daily aggregate totals only. Package-level and hourly
- * attribution are stored separately by the shared interval-attribution pipeline.
+ * This collector computes daily aggregate totals only. It does not currently
+ * populate package-level or hourly attribution rows; those are a separate phase.
  */
 object UsageStatsRepository {
     const val DEFAULT_HISTORICAL_LOOKBACK_DAYS = 14
@@ -255,22 +255,18 @@ object UsageStatsRepository {
                     endMillis = window.endExclusiveMillis,
                     excludedPackageName = packageName
                 )
-                if (summary.totalForegroundMillis <= 0L || summary.appsWithUsage <= 0) {
-                    null
-                } else {
-                    val isCovered = earliestEventTimestampMillis < window.startInclusiveMillis
-                    DailyUsageSnapshot(
-                        dateKey = window.date.toString(),
-                        totalForegroundMillis = summary.totalForegroundMillis,
-                        appsWithUsage = summary.appsWithUsage,
-                        sampledAtMillis = nowMillis,
-                        observationStatus = if (window.isCompletedDay && isCovered) {
-                            UsageObservationStatus.COMPLETE
-                        } else {
-                            UsageObservationStatus.PARTIAL
-                        }
-                    )
-                }
+                val isCovered = earliestEventTimestampMillis < window.startInclusiveMillis
+                DailyUsageSnapshot(
+                    dateKey = window.date.toString(),
+                    totalForegroundMillis = summary.totalForegroundMillis,
+                    appsWithUsage = summary.appsWithUsage,
+                    sampledAtMillis = nowMillis,
+                    observationStatus = if (window.isCompletedDay && isCovered) {
+                        UsageObservationStatus.COMPLETE
+                    } else {
+                        UsageObservationStatus.PARTIAL
+                    }
+                )
             }
         } else {
             emptyList()

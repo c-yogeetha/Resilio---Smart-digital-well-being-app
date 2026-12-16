@@ -155,6 +155,9 @@ class ExampleInstrumentedTest {
             database.saveUsageSnapshot(
                 DailyUsageSnapshot("2026-11-29", 20_000_000L, 8, 2_000L, UsageObservationStatus.COMPLETE)
             )
+            database.saveUsageSnapshot(
+                DailyUsageSnapshot("2026-01-15", 12_000_000L, 7, 500L, UsageObservationStatus.COMPLETE)
+            )
 
             repeat(10) {
                 database.mergeUsageSnapshots(
@@ -177,6 +180,11 @@ class ExampleInstrumentedTest {
             assertEquals(20_000_000L, records[1].screenTimeMillis)
             assertEquals(10_800_000L, records.first().screenTimeMillis)
             assertEquals(UsageObservationStatus.COMPLETE, records.first().usageObservationStatus)
+            val olderThanRetention = database.getRecentWellbeingRecords(
+                "2026-01-15", 1, "2026-01-16"
+            ).single()
+            assertEquals(12_000_000L, olderThanRetention.screenTimeMillis)
+            assertEquals(UsageObservationStatus.COMPLETE, olderThanRetention.usageObservationStatus)
         } finally {
             database.close()
             context.deleteDatabase(databaseName)
@@ -281,6 +289,75 @@ class ExampleInstrumentedTest {
             assertEquals(listOf(cutoff.toString(), today.minusDays(1).toString()), database.getAllAppDailyUsage().map { it.dateKey })
             assertEquals(listOf(cutoff.toString(), today.minusDays(1).toString()), database.getAllHourlyUsage().map { it.dateKey })
             assertEquals(3, database.getAllWellbeingRecords().count { it.screenTimeMillis != null })
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun parentRefreshPreservesChildRowsUnlessThatDateHasNewChildData() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "resilio-child-refresh-${System.currentTimeMillis()}.db"
+        val database = ResilioDatabase(context, databaseName)
+        val date = java.time.LocalDate.parse("2026-11-28")
+        val zone = java.time.ZoneId.of("UTC")
+        val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        try {
+            database.mergeUsageSnapshots(
+                snapshots = listOf(
+                    DailyUsageSnapshot(
+                        date.toString(), 5_000L, 1, 100L,
+                        UsageObservationStatus.PARTIAL, collectorVersion = 1
+                    )
+                ),
+                earliestEventTimestampMillis = dayStart,
+                todayDateKey = "2026-12-01",
+                zoneId = zone,
+                appUsageByDate = mapOf(
+                    date.toString() to listOf(AppDailyUsage(date.toString(), "reader.app", "Reader", null, 5_000L))
+                ),
+                hourlyUsageByDate = mapOf(
+                    date.toString() to listOf(HourlyUsage(date.toString(), 9, 5_000L))
+                )
+            )
+
+            // A complete aggregate refresh without child-attribution input must not
+            // erase child rows collected by a different stage.
+            database.mergeUsageSnapshots(
+                snapshots = listOf(
+                    DailyUsageSnapshot(
+                        date.toString(), 6_000L, 1, 200L,
+                        UsageObservationStatus.PARTIAL, collectorVersion = 1
+                    )
+                ),
+                earliestEventTimestampMillis = dayStart - 1L,
+                todayDateKey = "2026-12-01",
+                zoneId = zone
+            )
+            assertEquals("reader.app", database.getAllAppDailyUsage().single().packageName)
+            assertEquals(9, database.getAllHourlyUsage().single().hour)
+            assertEquals(UsageObservationStatus.COMPLETE, database.getRecentWellbeingRecords(date.toString()).single().usageObservationStatus)
+
+            // Explicitly supplied empty child lists mean this collector did collect
+            // the attribution window and found no child rows. A newer collector
+            // version writes that empty result transactionally with the parent.
+            database.mergeUsageSnapshots(
+                snapshots = listOf(
+                    DailyUsageSnapshot(
+                        date.toString(), 6_000L, 1, 300L,
+                        UsageObservationStatus.PARTIAL, collectorVersion = 2
+                    )
+                ),
+                earliestEventTimestampMillis = dayStart - 1L,
+                todayDateKey = "2026-12-01",
+                zoneId = zone,
+                appUsageByDate = mapOf(date.toString() to emptyList()),
+                hourlyUsageByDate = mapOf(date.toString() to emptyList())
+            )
+            assertTrue(database.getAllAppDailyUsage().isEmpty())
+            assertTrue(database.getAllHourlyUsage().isEmpty())
+            assertEquals(2, database.getRecentWellbeingRecords(date.toString()).single().collectorVersion)
         } finally {
             database.close()
             context.deleteDatabase(databaseName)

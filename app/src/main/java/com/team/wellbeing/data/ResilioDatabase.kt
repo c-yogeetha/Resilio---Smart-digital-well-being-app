@@ -527,8 +527,8 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
         earliestEventTimestampMillis: Long?,
         todayDateKey: String,
         zoneId: ZoneId,
-        appUsageByDate: Map<String, List<AppDailyUsage>>,
-        hourlyUsageByDate: Map<String, List<HourlyUsage>>
+        appUsageByDate: Map<String, List<AppDailyUsage>>?,
+        hourlyUsageByDate: Map<String, List<HourlyUsage>>?
     ): Set<String> {
         if (earliestEventTimestampMillis == null || snapshots.isEmpty()) return emptySet()
         val db = writableDatabase
@@ -555,28 +555,36 @@ class ResilioDatabase(context: Context, databaseName: String = DATABASE_NAME) :
                     )
 
                     // Keep aggregate and attribution rows transactionally consistent.
-                    db.delete(TABLE_APP_DAILY_USAGE, "$COLUMN_DATE_KEY = ?", arrayOf(snapshot.dateKey))
-                    db.delete(TABLE_HOURLY_USAGE, "$COLUMN_DATE_KEY = ?", arrayOf(snapshot.dateKey))
-                    appUsageByDate[snapshot.dateKey].orEmpty().forEach { row ->
-                        require(row.dateKey == snapshot.dateKey) { "App usage child date must match its daily snapshot" }
-                        val values = ContentValues().apply {
-                            put(COLUMN_DATE_KEY, row.dateKey)
-                            put(COLUMN_PACKAGE_NAME, row.packageName)
-                            put(COLUMN_APP_LABEL, row.appLabel)
-                            put(COLUMN_CATEGORY, row.category)
-                            put(COLUMN_FOREGROUND_MILLIS, row.foregroundMillis.coerceAtLeast(0L))
+                    appUsageByDate?.let { dailyRows ->
+                        if (snapshot.dateKey in dailyRows) {
+                            db.delete(TABLE_APP_DAILY_USAGE, "$COLUMN_DATE_KEY = ?", arrayOf(snapshot.dateKey))
+                            dailyRows[snapshot.dateKey].orEmpty().forEach { row ->
+                                require(row.dateKey == snapshot.dateKey) { "App usage child date must match its daily snapshot" }
+                                val values = ContentValues().apply {
+                                    put(COLUMN_DATE_KEY, row.dateKey)
+                                    put(COLUMN_PACKAGE_NAME, row.packageName)
+                                    put(COLUMN_APP_LABEL, row.appLabel)
+                                    put(COLUMN_CATEGORY, row.category)
+                                    put(COLUMN_FOREGROUND_MILLIS, row.foregroundMillis.coerceAtLeast(0L))
+                                }
+                                db.insertOrThrow(TABLE_APP_DAILY_USAGE, null, values)
+                            }
                         }
-                        db.insertOrThrow(TABLE_APP_DAILY_USAGE, null, values)
                     }
-                    hourlyUsageByDate[snapshot.dateKey].orEmpty().forEach { row ->
-                        require(row.dateKey == snapshot.dateKey) { "Hourly usage child date must match its daily snapshot" }
-                        require(row.hour in 0..23) { "hour must be between 0 and 23" }
-                        val values = ContentValues().apply {
-                            put(COLUMN_DATE_KEY, row.dateKey)
-                            put(COLUMN_HOUR, row.hour)
-                            put(COLUMN_FOREGROUND_MILLIS, row.foregroundMillis.coerceAtLeast(0L))
+                    hourlyUsageByDate?.let { hourlyRows ->
+                        if (snapshot.dateKey in hourlyRows) {
+                            db.delete(TABLE_HOURLY_USAGE, "$COLUMN_DATE_KEY = ?", arrayOf(snapshot.dateKey))
+                            hourlyRows[snapshot.dateKey].orEmpty().forEach { row ->
+                                require(row.dateKey == snapshot.dateKey) { "Hourly usage child date must match its daily snapshot" }
+                                require(row.hour in 0..23) { "hour must be between 0 and 23" }
+                                val values = ContentValues().apply {
+                                    put(COLUMN_DATE_KEY, row.dateKey)
+                                    put(COLUMN_HOUR, row.hour)
+                                    put(COLUMN_FOREGROUND_MILLIS, row.foregroundMillis.coerceAtLeast(0L))
+                                }
+                                db.insertOrThrow(TABLE_HOURLY_USAGE, null, values)
+                            }
                         }
-                        db.insertOrThrow(TABLE_HOURLY_USAGE, null, values)
                     }
                     writtenDates += snapshot.dateKey
                 }
