@@ -6,7 +6,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -44,7 +43,7 @@ class WellbeingCalendarUiTest {
 
         composeRule.onNodeWithTag("wellbeing-calendar").assertIsDisplayed()
         composeRule.onNodeWithText("YOUR WELLBEING CALENDAR").assertIsDisplayed()
-        composeRule.onNodeWithText("3h 0m").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Verified completed-day total").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("7h").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("6 / 10").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("DAILY INSIGHT").performScrollTo().assertIsDisplayed()
