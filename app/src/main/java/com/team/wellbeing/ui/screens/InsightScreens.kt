@@ -110,7 +110,7 @@ internal fun InsightsScreen(
         Text("Insights", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Your charts can show a day, week or month. Pattern comparisons and recommendations use the latest 14 days.",
+            "Charts, personal baselines and pattern comparisons use up to 30 calendar days. Missing dates are skipped, not filled in.",
             color = ResilioMuted,
             fontSize = 12.sp
         )
@@ -144,20 +144,25 @@ internal fun InsightsScreen(
                 Spacer(Modifier.height(9.dp))
                 androidx.compose.material3.HorizontalDivider(color = ResilioPanelAlt)
                 Spacer(Modifier.height(10.dp))
-                Text("14-DAY PERSONAL ANALYSIS", color = ResilioLavender, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("30-DAY PERSONAL ANALYSIS", color = ResilioLavender, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Spacer(Modifier.height(7.dp))
-                CoverageRow("Screen-time days", insights.screenTimeDays)
-                CoverageRow("Daily check-ins", insights.checkInDays)
-                CoverageRow("Matched days", insights.matchedDays)
+                CoverageRow("Verified screen-time days", insights.screenTimeDays)
+                CoverageRow("Check-in days", insights.checkInDays)
+                CoverageRow("Sleep entries", insights.sleepDays)
+                CoverageRow("Stress entries", insights.stressDays)
+                CoverageRow("Matched screen-time/stress days", insights.matchedDays)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Matched days contain both a screen-time total and a stress check-in. Pattern comparisons need at least four matched days. Missing dates are not counted as zero.",
+                    "Sleep and stress counts are separate because you may report them on different days. Stress pattern checks require four complete screen-time/stress pairs; sleep comparisons use their own screen-time/sleep pairs. Missing dates and values are skipped, never treated as zero.",
                     color = ResilioMuted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
                 )
             }
         }
+
+        Spacer(Modifier.height(14.dp))
+        PersonalBaselineCard(baseline)
 
         Spacer(Modifier.height(14.dp))
         Text("YOUR RECENT AVERAGES", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
@@ -241,7 +246,7 @@ private fun DailyLogCard(record: com.team.wellbeing.data.DailyWellbeingRecord) {
             val screenTimeLabel = record.screenTimeMillis?.let { UsageStatsRepository.formatDuration(it) } ?: "not recorded"
             val usageStatusLabel = when (record.usageObservationStatus) {
                 com.team.wellbeing.data.UsageObservationStatus.PARTIAL -> " · incomplete lower bound"
-                com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED -> " · unverified"
+                com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED, null -> " · historical; coverage unverified"
                 else -> ""
             }
             Text(
@@ -387,38 +392,55 @@ private fun WeeklyScreenTimeChart(
 ) {
     val days = records.filter { it.screenTimeMillis != null }.sortedBy { it.dateKey }
     val completeDays = days.filter { it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.COMPLETE }
+    val legacyDays = days.filter { it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED }
+    fun marker(status: com.team.wellbeing.data.UsageObservationStatus?): String = when (status) {
+        com.team.wellbeing.data.UsageObservationStatus.COMPLETE -> ""
+        com.team.wellbeing.data.UsageObservationStatus.PARTIAL -> "†"
+        else -> "*"
+    }
     val points = when (rangeIndex) {
         0 -> days.takeLast(1).map {
-            val suffix = if (it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL) "†" else ""
-            ScreenTimeBarDatum("Latest$suffix", it.screenTimeMillis ?: 0L)
+            ScreenTimeBarDatum("Latest${marker(it.usageObservationStatus)}", it.screenTimeMillis ?: 0L)
         }
         2 -> days.takeLast(30).chunked(7).mapNotNull { group ->
             val completeGroup = group.filter {
                 it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.COMPLETE
             }
-            if (completeGroup.isEmpty()) {
+            val legacyGroup = group.filter {
+                it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED
+            }
+            val chartGroup = completeGroup.ifEmpty { legacyGroup }
+            if (chartGroup.isEmpty()) {
                 null
             } else {
-                val suffix = if (group.any {
-                    it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL
-                }) "†" else ""
+                val suffix = if (completeGroup.isNotEmpty()) "" else "*"
                 ScreenTimeBarDatum(
                     "${group.first().dateKey.takeLast(2)}–${group.last().dateKey.takeLast(2)}$suffix",
-                    completeGroup.mapNotNull { it.screenTimeMillis }.average().toLong()
+                    chartGroup.mapNotNull { it.screenTimeMillis }.average().toLong()
                 )
             }
         }
         else -> days.takeLast(7).map {
-            val suffix = if (it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL) "†" else ""
-            ScreenTimeBarDatum("${formatChartDay(it.dateKey)}$suffix", it.screenTimeMillis ?: 0L)
+            ScreenTimeBarDatum("${formatChartDay(it.dateKey)}${marker(it.usageObservationStatus)}", it.screenTimeMillis ?: 0L)
         }
     }
     val summary = when (rangeIndex) {
         0 -> days.lastOrNull()?.screenTimeMillis?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
         2 -> completeDays.takeLast(30).mapNotNull { it.screenTimeMillis }.takeIf { it.isNotEmpty() }
-            ?.average()?.toLong()?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
+            ?.average()?.toLong()?.let { UsageStatsRepository.formatDuration(it) }
+            ?: legacyDays.takeLast(30).mapNotNull { it.screenTimeMillis }.takeIf { it.isNotEmpty() }
+                ?.average()?.toLong()?.let { "~${UsageStatsRepository.formatDuration(it)}" }
+            ?: "—"
         else -> completeDays.takeLast(7).mapNotNull { it.screenTimeMillis }.takeIf { it.isNotEmpty() }
             ?.average()?.toLong()?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
+    }
+    val latestStatus = days.lastOrNull()?.usageObservationStatus
+    val summaryLabel = when {
+        rangeIndex == 0 && latestStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL -> "incomplete lower bound"
+        rangeIndex == 0 && latestStatus != com.team.wellbeing.data.UsageObservationStatus.COMPLETE -> "historical · coverage unverified"
+        rangeIndex == 0 -> "verified daily total"
+        legacyDays.isNotEmpty() && completeDays.isEmpty() -> "~ historical average · unverified"
+        else -> "complete-day average"
     }
     val rangeDescription = when (rangeIndex) {
         0 -> "Most recent recorded day"
@@ -436,11 +458,7 @@ private fun WeeklyScreenTimeChart(
                 }
                 Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
                     Text(summary, color = ResilioWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text(
-                        if (rangeIndex == 0) "latest recorded" else "complete-day average",
-                        color = ResilioMuted,
-                        fontSize = 8.sp
-                    )
+                    Text(summaryLabel, color = ResilioMuted, fontSize = 8.sp)
                 }
             }
             Spacer(Modifier.height(17.dp))
@@ -449,12 +467,12 @@ private fun WeeklyScreenTimeChart(
             } else {
                 ScreenTimeBarChart(points, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    "† marks an incomplete lower bound. It remains visible for context but is excluded from averages and pattern comparisons. Missing dates are not treated as zero.",
-                    color = ResilioMuted,
-                    fontSize = 9.sp,
-                    lineHeight = 14.sp
-                )
+                if (days.any { it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL }) {
+                    Text("† Incomplete lower bound.", color = ResilioMuted, fontSize = 9.sp)
+                }
+                if (legacyDays.isNotEmpty()) {
+                    Text("* Saved by an earlier Resilio version; collection coverage was not recorded. Shown for context, excluded from verified averages.", color = ResilioMuted, fontSize = 9.sp, lineHeight = 13.sp)
+                }
             }
         }
     }
@@ -887,6 +905,7 @@ internal fun ProfileScreen(
     onDeleteClick: () -> Unit,
     lastBackgroundCollectionAt: Long?,
     onOpenAppSettings: () -> Unit,
+    onAskResilioSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -909,7 +928,7 @@ internal fun ProfileScreen(
                 PrivacyRow("Analysis", "Pattern comparisons and recommendations are calculated locally from saved records.")
                 PrivacyRow("Habits and tasks", "Daily practice completions, to-do items and focus-session details are stored locally.")
                 PrivacyRow("Late-night review", "App names, late-night durations and your activity/productivity answers are stored locally for your review and are not uploaded.")
-                PrivacyRow("Data sharing", "This version does not upload these records to a Resilio server.")
+                PrivacyRow("Data sharing", "Core records stay on this device. Ask Resilio sends only a user-approved 30-day aggregate summary and your question directly to the AI provider you configure. App names and package labels are excluded.")
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -923,7 +942,7 @@ internal fun ProfileScreen(
                     fontSize = 13.sp
                 )
                 Text(
-                    "Charts can show up to 30 days. Personal pattern summaries and advisor recommendations use the latest 14 days. CSV export includes your complete saved history.",
+                    "Insights analyse a rolling 30-calendar-day window. Earlier saved screen-time values remain visible with a coverage-unverified label and are not mixed into verified averages. CSV export includes your complete saved history.",
                     color = ResilioMuted,
                     fontSize = 11.sp,
                     lineHeight = 17.sp
@@ -951,6 +970,12 @@ internal fun ProfileScreen(
                     Text("Open app settings", color = ResilioWhite)
                 }
             }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("AI ASSISTANT", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onAskResilioSettingsClick, modifier = Modifier.fillMaxWidth()) {
+            Text("Configure Ask Resilio", color = ResilioWhite)
         }
         Spacer(Modifier.height(18.dp))
         Text("DATA CONTROLS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
@@ -1061,7 +1086,7 @@ private fun PersonalBaselineCard(analysis: PersonalBaselineAnalysis) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
             Text("PERSONAL BASELINE", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             Spacer(Modifier.height(6.dp))
-            Text("Previous ${policy.windowDays} calendar days; comparison day excluded. Each measure needs ${policy.minimumObservations} valid days. Missing dates are not zero.", color = ResilioMuted, fontSize = 10.sp, lineHeight = 15.sp)
+            Text("Previous ${policy.windowDays} calendar days; comparison day excluded. Each measure needs ${policy.minimumObservations} observed values. Missing dates are skipped.", color = ResilioMuted, fontSize = 10.sp, lineHeight = 15.sp)
             Spacer(Modifier.height(12.dp))
             BaselineMetricRow(analysis, BaselineMetric.SCREEN_TIME, "Screen time") { UsageStatsRepository.formatDuration(it.toLong()) }
             BaselineMetricRow(analysis, BaselineMetric.SLEEP_DURATION, "Sleep duration") { formatSleepDuration(it.roundToInt()) }

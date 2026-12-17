@@ -101,7 +101,7 @@ fun DashboardScreen(
     val coroutineScope = rememberCoroutineScope()
     var todayKey by remember { mutableStateOf(localDateKey()) }
     val comparisonDate = remember(todayKey) { LocalDate.parse(todayKey) }
-    val baselinePolicy = remember { BaselinePolicy() }
+    val baselinePolicy = remember { BaselinePolicy(windowDays = 30, minimumObservations = 5) }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var focusDurationMinutes by rememberSaveable {
@@ -139,6 +139,8 @@ fun DashboardScreen(
     var lateNightWindowCollected by remember { mutableStateOf(false) }
     var lastBackgroundCollectionAt by remember { mutableStateOf<Long?>(null) }
     var showDeleteDataConfirmation by remember { mutableStateOf(false) }
+    var showAskResilio by remember { mutableStateOf(false) }
+    var openAskResilioSettings by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
 
     fun refreshDashboard(saveUsageSnapshot: Boolean = true) {
@@ -213,7 +215,7 @@ fun DashboardScreen(
                     DashboardRefreshState(
                         checkIn = checkIn,
                         usage = todayUsage,
-                        insights = WellbeingAnalyzer.analyze(history),
+                        insights = WellbeingAnalyzer.analyze(history, referenceDate = refreshDate),
                         baseline = PersonalBaselineEngine.analyze(baselineHistory, current, baselinePolicy),
                         usageCoverage = coverage,
                         aiAdvisor = WellbeingAdvisor.evaluate(
@@ -240,9 +242,6 @@ fun DashboardScreen(
                 lateNightUsage = refreshed.lateNightUsage
                 lateNightWindowCollected = refreshed.lateNightWindowCollected
                 lastBackgroundCollectionAt = refreshed.lastBackgroundCollectionAt
-                if (refreshed.lateNightWindowCollected && refreshed.lateNightUsage.isNotEmpty() && selectedTab == 0) {
-                    selectedTab = 3
-                }
             } finally {
                 isRefreshing = false
             }
@@ -430,6 +429,17 @@ fun DashboardScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = {
+            if (selectedTab == 0 || selectedTab == 1) {
+                ExtendedFloatingActionButton(
+                    onClick = { showAskResilio = true },
+                    icon = { ResilioMascot(Modifier.size(28.dp)) },
+                    text = { Text("Ask Resilio", fontWeight = FontWeight.SemiBold) },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        },
         bottomBar = {
             val navItems = listOf(
                 Triple("Home", Icons.Outlined.Home, 0),
@@ -646,6 +656,10 @@ fun DashboardScreen(
                     }
                     context.startActivity(intent)
                 },
+                onAskResilioSettingsClick = {
+                    openAskResilioSettings = true
+                    showAskResilio = true
+                },
                 modifier = Modifier.padding(innerPadding)
             )
             else -> Column(
@@ -719,6 +733,29 @@ fun DashboardScreen(
                             Text(UsageStatsRepository.formatDuration(focusRemainingMillis), color = ResilioWhite, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         }
                         Text("Open timer →", color = ResilioLavender, fontSize = 11.sp)
+                    }
+                }
+            }
+
+            val pendingLateNightReviews = lateNightUsage.count { !it.isReviewed }
+            if (lateNightWindowCollected && pendingLateNightReviews > 0) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable { selectedTab = 3 },
+                    color = ResilioPanelAlt,
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("LATE-NIGHT REVIEW READY", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(4.dp))
+                            Text("$pendingLateNightReviews app${if (pendingLateNightReviews == 1) "" else "s"} waiting for your review", color = ResilioWhite, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Review whenever you are ready.", color = ResilioMuted, fontSize = 11.sp)
+                        }
+                        Text("Review →", color = ResilioLavender, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1021,6 +1058,17 @@ fun DashboardScreen(
                 ) {
                     Text("Cancel", color = ResilioMuted)
                 }
+            }
+        )
+    }
+
+    if (showAskResilio) {
+        AskResilioDialog(
+            records = insights.records,
+            openSettings = openAskResilioSettings,
+            onDismiss = {
+                showAskResilio = false
+                openAskResilioSettings = false
             }
         )
     }

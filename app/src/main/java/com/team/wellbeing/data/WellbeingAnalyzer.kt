@@ -1,73 +1,56 @@
 package com.team.wellbeing.data
 
-import kotlin.math.abs
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 /**
- * Transparent, offline-first heuristics over the user's own recent records.
- *
- * The comparisons describe associations in self-reported/observed data only.
- * They must not be interpreted as causes, predictions, or clinical conclusions.
+ * Transparent, offline-first comparisons over the user's own dated observations.
+ * Missing dates and missing check-in fields are skipped, never imputed as zero.
+ * The comparison describes association only; it is not a prediction or diagnosis.
  */
 object WellbeingAnalyzer {
 
-    fun analyze(records: List<DailyWellbeingRecord>): WellbeingInsights {
-        // Keep a 30-day, cleaned series available to the charts. Aggregates and
-        // recommendation rules deliberately remain on the most recent 14 days.
-        val chartRecords = records
-            .distinctBy { it.dateKey }
-            .sortedByDescending { it.dateKey }
-            .take(CHART_HISTORY_DAYS)
-            // Older database versions did not retain collection status. Do not display
-            // those historical screen-time values as if they were verified measurements.
-            .map { record ->
-                if (
-                    record.screenTimeMillis != null &&
-                    record.usageObservationStatus != UsageObservationStatus.COMPLETE &&
-                    record.usageObservationStatus != UsageObservationStatus.PARTIAL
-                ) {
-                    record.copy(screenTimeMillis = null)
-                } else record
-            }
-        val recent = chartRecords.take(ANALYSIS_WINDOW_DAYS)
+    fun analyze(
+        records: List<DailyWellbeingRecord>,
+        referenceDate: LocalDate? = null
+    ): WellbeingInsights {
+        val ordered = records.distinctBy { it.dateKey }.sortedByDescending { it.dateKey }
+        val endDate = referenceDate ?: ordered.firstOrNull()?.dateKey?.let(LocalDate::parse)
+        val startDate = endDate?.minusDays((ANALYSIS_WINDOW_DAYS - 1).toLong())
 
-        // Partial totals are lower bounds. Keep them available to charts/logs,
-        // but never use them in averages, recommendations or matched-day patterns.
-        val screenRecords = recent.filter {
+        // Use a calendar window, not the latest N rows. Sparse histories therefore
+        // retain older valid observations without pretending missing dates existed.
+        // Preserve migrated values for charts and daily logs. Their provenance is
+        // explicit below; they are not silently erased from a returning user's UI.
+        val chartRecords = ordered
+            .filter { record ->
+                val date = LocalDate.parse(record.dateKey)
+                startDate == null || (date >= startDate && date <= endDate)
+            }
+            .take(CHART_HISTORY_DAYS)
+
+        val screenRecords = chartRecords.filter {
             it.screenTimeMillis != null && it.usageObservationStatus == UsageObservationStatus.COMPLETE
         }
-        val checkIns = recent.filter {
-            it.stressLevel != null && it.sleepMinutes != null && it.sleepQuality != null
+        val sleepRecords = chartRecords.mapNotNull { it.sleepMinutes?.let { value -> value.takeIf { it in 0..720 } } }
+        val stressRecords = chartRecords.mapNotNull { it.stressLevel?.takeIf { value -> value in 1..10 } }
+        val qualityRecords = chartRecords.mapNotNull { it.sleepQuality?.takeIf { value -> value in 1..5 } }
+        val checkInDays = chartRecords.count {
+            it.sleepMinutes != null || it.sleepQuality != null || it.stressLevel != null
         }
-        val matched = recent.filter {
+        // A matched day needs observed screen time and a self-reported stress value.
+        // Sleep is compared independently and is not required for this pairing.
+        val matched = chartRecords.filter {
             it.screenTimeMillis != null &&
                 it.usageObservationStatus == UsageObservationStatus.COMPLETE &&
-                it.stressLevel != null
+                it.stressLevel in 1..10
         }
 
-        val averageScreenTime = screenRecords
-            .mapNotNull { it.screenTimeMillis }
-            .takeIf { it.isNotEmpty() }
-            ?.average()
-            ?.toLong()
-
-        val averageSleep = checkIns
-            .mapNotNull { it.sleepMinutes }
-            .takeIf { it.isNotEmpty() }
-            ?.average()
-            ?.roundToInt()
-
-        val averageStress = checkIns
-            .mapNotNull { it.stressLevel }
-            .takeIf { it.isNotEmpty() }
-            ?.average()
-            ?.toFloat()
-
-        val averageSleepQuality = checkIns
-            .mapNotNull { it.sleepQuality }
-            .takeIf { it.isNotEmpty() }
-            ?.average()
-            ?.toFloat()
+        val averageScreenTime = screenRecords.mapNotNull { it.screenTimeMillis }
+            .takeIf { it.isNotEmpty() }?.average()?.toLong()
+        val averageSleep = sleepRecords.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+        val averageStress = stressRecords.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+        val averageSleepQuality = qualityRecords.takeIf { it.isNotEmpty() }?.average()?.toFloat()
 
         return WellbeingInsights(
             records = chartRecords,
@@ -76,86 +59,105 @@ object WellbeingAnalyzer {
             averageStress = averageStress,
             averageSleepQuality = averageSleepQuality,
             screenTimeDays = screenRecords.size,
-            checkInDays = checkIns.size,
+            checkInDays = checkInDays,
             matchedDays = matched.size,
-            patternSummary = compareMatchedDays(matched),
+            patternSummary = comparePatterns(chartRecords),
             recommendations = buildRecommendations(
                 screenTimeDays = screenRecords.size,
-                checkInDays = checkIns.size,
+                sleepDays = sleepRecords.size,
+                stressDays = stressRecords.size,
                 averageScreenTimeMillis = averageScreenTime,
                 averageSleepMinutes = averageSleep,
                 averageStress = averageStress
-            )
+            ),
+            sleepDays = sleepRecords.size,
+            stressDays = stressRecords.size
         )
     }
 
-    private fun compareMatchedDays(
-        matchedDays: List<DailyWellbeingRecord>
+    private fun comparePatterns(records: List<DailyWellbeingRecord>): String {
+        // Pair each outcome independently. An absent stress report must not discard
+        // a valid sleep report, and vice versa.
+        val verifiedRecords = records.filter {
+            it.usageObservationStatus == UsageObservationStatus.COMPLETE
+        }
+        val historicalRecords = records.filter {
+            it.screenTimeMillis != null &&
+                it.usageObservationStatus == UsageObservationStatus.LEGACY_UNVERIFIED
+        }
+
+        val verified = comparePatternSource(verifiedRecords)
+        val historical = if (historicalRecords.isNotEmpty()) {
+            " Earlier Resilio records contain ${historicalRecords.size} saved screen-time days, but their collection coverage was not recorded. " +
+                "Exploratory historical check (not used in verified averages or baselines): " +
+                comparePatternSource(historicalRecords)
+        } else ""
+
+        return "30-day pattern check. $verified$historical These are descriptive associations in your recorded entries, not evidence that screen time caused a change in sleep or stress."
+    }
+
+    private fun comparePatternSource(records: List<DailyWellbeingRecord>): String {
+        val stressPairs = records.mapNotNull { record ->
+            val screen = record.screenTimeMillis ?: return@mapNotNull null
+            val stress = record.stressLevel?.takeIf { it in 1..10 } ?: return@mapNotNull null
+            screen to stress.toDouble()
+        }
+        val sleepPairs = records.mapNotNull { record ->
+            val screen = record.screenTimeMillis ?: return@mapNotNull null
+            val sleep = record.sleepMinutes?.takeIf { it in 0..720 } ?: return@mapNotNull null
+            screen to sleep.toDouble()
+        }
+
+        val stressResult = comparePair(
+            label = "Stress",
+            pairs = stressPairs,
+            minimumDifference = 0.8
+        ) { value -> "%.1f points".format(java.util.Locale.getDefault(), value) }
+        val sleepResult = comparePair(
+            label = "Sleep",
+            pairs = sleepPairs,
+            minimumDifference = 45.0
+        ) { value -> "${value.roundToInt()} minutes" }
+
+        return "$stressResult $sleepResult"
+    }
+
+    private fun comparePair(
+        label: String,
+        pairs: List<Pair<Long, Double>>,
+        minimumDifference: Double,
+        formatDifference: (Double) -> String
     ): String {
-        if (matchedDays.size < MIN_MATCHED_DAYS) {
-            return "Not enough matched days yet. Keep recording screen time and check-ins; Resilio starts comparing your own higher- and lower-use days after at least four matched days."
+        if (pairs.size < MIN_MATCHED_DAYS) {
+            return "$label: ${pairs.size} matched days; at least $MIN_MATCHED_DAYS are needed."
         }
-
-        val sorted = matchedDays.sortedBy { it.screenTimeMillis ?: 0L }
-        val screenValues = sorted.mapNotNull { it.screenTimeMillis }
-        val spread = (screenValues.maxOrNull() ?: 0L) - (screenValues.minOrNull() ?: 0L)
-        if (spread < MIN_SCREEN_TIME_SPREAD_MILLIS) {
-            return "Your recorded screen-time totals have been quite similar so far. Keep tracking; there is not yet enough variation to compare higher- and lower-use days."
+        val sorted = pairs.sortedBy { it.first }
+        val screenSpread = sorted.last().first - sorted.first().first
+        if (screenSpread < MIN_SCREEN_TIME_SPREAD_MILLIS) {
+            return "$label: ${pairs.size} matched days are recorded, but screen-time totals have too little variation for a useful comparison."
         }
-
         val splitAt = sorted.size / 2
-        val lowerUse = sorted.take(splitAt)
-        val higherUse = sorted.drop(splitAt)
-        val messages = mutableListOf<String>()
-
-        val lowerStress = lowerUse.mapNotNull { it.stressLevel }.averageOrNull()
-        val higherStress = higherUse.mapNotNull { it.stressLevel }.averageOrNull()
-        if (lowerStress != null && higherStress != null) {
-            val difference = higherStress - lowerStress
-            if (abs(difference) >= 0.8) {
-                val direction = if (difference > 0) "higher" else "lower"
-                messages += "Your stress ratings averaged %.1f points %s on higher-screen-time days than on lower-screen-time days."
-                    .format(java.util.Locale.getDefault(), abs(difference), direction)
-            }
+        val lowerUse = sorted.take(splitAt).map { it.second }
+        val higherUse = sorted.drop(splitAt).map { it.second }
+        val difference = higherUse.average() - lowerUse.average()
+        if (kotlin.math.abs(difference) < minimumDifference) {
+            return "$label: across ${pairs.size} matched days, no clear difference was found between higher- and lower-screen-time days."
         }
-
-        val lowerSleep = lowerUse.mapNotNull { it.sleepMinutes }.averageOrNull()
-        val higherSleep = higherUse.mapNotNull { it.sleepMinutes }.averageOrNull()
-        if (lowerSleep != null && higherSleep != null) {
-            val differenceMinutes = higherSleep - lowerSleep
-            if (abs(differenceMinutes) >= 45.0) {
-                val direction = if (differenceMinutes > 0) "more" else "less"
-                messages += "You reported about %d minutes %s sleep on higher-screen-time days."
-                    .format(
-                        java.util.Locale.getDefault(),
-                        abs(differenceMinutes).roundToInt(),
-                        direction
-                    )
-            }
-        }
-
-        return if (messages.isEmpty()) {
-            "No clear difference has appeared between your higher- and lower-screen-time days in the data logged so far. Keep tracking; the comparison updates as new days are added."
-        } else {
-            messages.joinToString(" ") +
-                " These are early associations in your entries, not evidence that one measure caused another."
-        }
+        val direction = if (difference > 0) "higher" else "lower"
+        return "$label: across ${pairs.size} matched days, averaged ${formatDifference(kotlin.math.abs(difference))} $direction on higher-screen-time days."
     }
 
     private fun buildRecommendations(
         screenTimeDays: Int,
-        checkInDays: Int,
+        sleepDays: Int,
+        stressDays: Int,
         averageScreenTimeMillis: Long?,
         averageSleepMinutes: Int?,
         averageStress: Float?
     ): List<WellbeingRecommendation> {
         val suggestions = mutableListOf<WellbeingRecommendation>()
 
-        if (
-            screenTimeDays >= MIN_RECOMMENDATION_DAYS &&
-            averageScreenTimeMillis != null &&
-            averageScreenTimeMillis >= FOUR_HOURS_MILLIS
-        ) {
+        if (screenTimeDays >= MIN_RECOMMENDATION_DAYS && averageScreenTimeMillis != null && averageScreenTimeMillis >= FOUR_HOURS_MILLIS) {
             suggestions += WellbeingRecommendation(
                 title = "Protect one phone-free block",
                 explanation = "Your recorded screen time has averaged ${UsageStatsRepository.formatDuration(averageScreenTimeMillis)} per tracked day. Screen time is not automatically good or bad; this is an option only if you want more offline time.",
@@ -163,29 +165,18 @@ object WellbeingAnalyzer {
             )
         }
 
-        if (
-            checkInDays >= MIN_RECOMMENDATION_DAYS &&
-            averageSleepMinutes != null &&
-            averageSleepMinutes < SEVEN_HOURS_MINUTES
-        ) {
+        if (sleepDays >= MIN_RECOMMENDATION_DAYS && averageSleepMinutes != null && averageSleepMinutes < SEVEN_HOURS_MINUTES) {
             suggestions += WellbeingRecommendation(
                 title = "Experiment with a steadier wind-down",
-                explanation = "Your self-reported sleep has averaged ${formatSleepDuration(averageSleepMinutes)} across recent check-ins.",
+                explanation = "Your self-reported sleep has averaged ${formatSleepDuration(averageSleepMinutes)} across available entries.",
                 action = "Try keeping a consistent wind-down time for the next few days, then compare your check-ins."
             )
         }
 
-        if (
-            checkInDays >= MIN_RECOMMENDATION_DAYS &&
-            averageStress != null &&
-            averageStress >= ELEVATED_STRESS_AVERAGE
-        ) {
+        if (stressDays >= MIN_RECOMMENDATION_DAYS && averageStress != null && averageStress >= ELEVATED_STRESS_AVERAGE) {
             suggestions += WellbeingRecommendation(
                 title = "Add a small reset to your day",
-                explanation = "Your recent self-reported stress ratings have averaged %.1f out of 10.".format(
-                    java.util.Locale.getDefault(),
-                    averageStress
-                ),
+                explanation = "Your recent self-reported stress ratings have averaged %.1f out of 10.".format(java.util.Locale.getDefault(), averageStress),
                 action = "Try a short pause that suits you, and note what was happening on days with higher ratings."
             )
         }
@@ -193,24 +184,15 @@ object WellbeingAnalyzer {
         if (suggestions.isEmpty()) {
             suggestions += WellbeingRecommendation(
                 title = "Keep building your baseline",
-                explanation = "Resilio will look for changes in your own screen-time and check-in history. A single day is not enough to identify a meaningful personal pattern.",
-                action = "Keep Usage Access enabled and add a daily sleep and stress check-in."
+                explanation = "Resilio compares only values you actually recorded. It skips missing dates and missing check-in fields instead of guessing them.",
+                action = "Keep Usage Access enabled and add a check-in when it suits you."
             )
         }
-
         return suggestions
     }
 
-    @JvmName("averageIntListOrNull")
-    private fun List<Int>.averageOrNull(): Double? =
-        if (isEmpty()) null else average()
-
-    @JvmName("averageLongListOrNull")
-    private fun List<Long>.averageOrNull(): Double? =
-        if (isEmpty()) null else average()
-
     private const val CHART_HISTORY_DAYS = 30
-    private const val ANALYSIS_WINDOW_DAYS = 14
+    private const val ANALYSIS_WINDOW_DAYS = 30
     private const val MIN_MATCHED_DAYS = 4
     private const val MIN_RECOMMENDATION_DAYS = 3
     private const val MIN_SCREEN_TIME_SPREAD_MILLIS = 30L * 60L * 1000L

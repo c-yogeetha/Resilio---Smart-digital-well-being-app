@@ -12,6 +12,7 @@ Resilio is an offline-first Android application that helps a user understand dai
 - [Repository structure](docs/PROJECT_STRUCTURE.md)
 - [Expressive UI design and component mapping](docs/UI_DESIGN_GUIDE.md)
 - [Web scraper status](docs/WEB_SCRAPER_STATUS.md)
+- [Next-agent implementation and validation plan](docs/NEXT_AGENT_IMPLEMENTATION_PLAN.md)
 
 ## Features and user flow
 
@@ -19,6 +20,8 @@ Resilio is an offline-first Android application that helps a user understand dai
 - Displays the current day's Android screen-time total when Usage Access is enabled.
 - Supports a daily self-report check-in: stress (1–10), sleep duration, sleep quality (1–5), optional estimated late-night phone minutes, and main phone-use purpose.
 - Shows a compact Focus Session card only while a session is running.
+- Shows a pending Late Night review card without taking the user away from Home.
+- Offers the optional Ask Resilio mascot/chat entry point on Home and Insights.
 - Reads the locally saved daily check-in, usage snapshot and habit completion state.
 
 ### Late Night
@@ -32,11 +35,22 @@ Resilio is an offline-first Android application that helps a user understand dai
 ### Insights
 - Shows rolling recent averages for screen time, self-reported sleep, stress and sleep quality.
 - Offers Daily, Weekly and Monthly chart ranges; monthly charts aggregate recorded days into up-to-five seven-day groups.
-- Retains up to 30 days of chart history while keeping personal pattern summaries/recommendations on the latest 14 days and the personal baseline on its configured 14-day window.
-- Compares higher- and lower-screen-time days when at least four matched days are available.
+- Analyses a rolling 30-calendar-day window, so irregular check-ins can still contribute without treating missing dates as zero.
+- Compares screen time against sleep and stress independently when at least four actual matched observations exist for the relevant measure.
+- Preserves pre-coverage-metadata screen-time history in charts and daily logs with an explicit unverified-coverage label; older values are excluded from verified averages and personal baselines.
 - Shows collection coverage, trends, personal-baseline comparisons and recommendations.
 - Uses a theme-aware on-device advisor card while clearly distinguishing the Kotlin rule engine from the separate experimental ML model.
 - Clearly treats patterns as associations rather than causal claims.
+- Shows the Personal Baseline card with a 30-day historical reference window and per-metric minimum observation count.
+
+### Ask Resilio (optional BYOK)
+- Adds a small mascot and chat entry point on Home and Insights.
+- Connects to an OpenAI-compatible Chat Completions provider configured by the user (HTTPS endpoint, model and API key).
+- Encrypts the API key at rest using AES-GCM with an Android Keystore-backed key; the raw key is not stored in preferences or source code.
+- Requests explicit consent before sending the user's question and a 30-day aggregate snapshot of screen-time totals and self-reported sleep/stress to the chosen provider.
+- Does not send app names, package labels or raw per-app usage. The provider receives the question and permitted summary directly from the phone; Resilio does not operate a chatbot backend.
+- The chatbot explains supplied observations; the existing local Kotlin rule-based advisor remains the source of its own recommendations. It is not a medical or causal inference system.
+- A provider API key and internet connectivity are required for replies. Core tracking and local Insights continue to work without the chatbot.
 
 ### To-do and Focus Session
 - Supports editable daily practices and user-created focus tasks.
@@ -103,7 +117,7 @@ Without Usage Access, Android usage totals and per-app late-night review data ar
 
 ## Local data storage and privacy
 
-For the exact version-10 table/column schema, Android Studio Database Inspector instructions and ready-to-run SQL examples, see the [SQLite Database Guide](docs/DATABASE_GUIDE.md).
+For the exact current version-11 table/column schema, Android Studio Database Inspector instructions and ready-to-run SQL examples, see the [SQLite Database Guide](docs/DATABASE_GUIDE.md).
 
 The application uses the SQLite database named:
 
@@ -124,7 +138,7 @@ The database is private to the app sandbox and is not a shared folder. It contai
 - `daily_practices`: built-in and user-defined practices.
 - `focus_tasks`: task title, completion state, schedule and focus-session timestamps/duration.
 
-Data is stored locally; the app does not require a Resilio backend server for these features. The app includes a CSV export function for portability. The CSV is an export copy, not the live database. Android's app-data clearing/uninstall behaviour can remove private app data; use the in-app export before resetting or uninstalling if records need to be retained.
+Data is stored locally; the app does not require a Resilio backend server for core tracking and Insights. Optional Ask Resilio sends a 30-day aggregate snapshot and the user's question directly to the AI provider configured by the user, only after consent. The snapshot excludes app names/package labels and raw per-app usage. The provider's own retention/privacy terms apply. The app includes a CSV export function for portability. The CSV is an export copy, not the live database. Android's app-data clearing/uninstall behaviour can remove private app data; use the in-app export before resetting or uninstalling if records need to be retained.
 
 ## Data collection and processing
 
@@ -181,6 +195,12 @@ The current Insights advisor is a pure-Kotlin rule-based expert system:
 6. Select the highest-priority feasible recommendation and explain its evidence.
 
 The advisor can use screen time, self-reported sleep/stress, phone-use purpose, late-night duration and the minutes the user reviewed as unproductive. It does not diagnose or establish causality.
+
+### Optional generative assistant: Ask Resilio
+
+Ask Resilio is a separate user-configured OpenAI-compatible Chat Completions client. It is not a model trained by the project and it does not replace the local expert system. The app creates a date-bounded 30-day summary from its actual saved records and sends that summary plus the user's question directly to the configured provider after explicit consent. App labels, package names and raw per-app usage are excluded. The provider URL must use HTTPS; the API key is encrypted at rest using Android Keystore-backed AES-GCM and can be removed from Ask Resilio settings. The endpoint and model are configurable. A provider API key, network connectivity and provider availability are required. No Resilio-owned chatbot backend is included.
+
+The assistant is instructed to distinguish verified totals, partial lower bounds, unverified historical totals and self-reported entries; it must not invent missing values or claim causation. Responses are generated by the selected external provider and remain subject to that provider's terms and data handling.
 
 ### Separate research work: Plan A stress regression
 

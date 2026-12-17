@@ -16,8 +16,10 @@ import com.team.wellbeing.data.LateNightAppUsage
 import com.team.wellbeing.data.PhoneUsePurpose
 import com.team.wellbeing.data.ResilioDatabase
 import com.team.wellbeing.data.UsageObservationStatus
+import com.team.wellbeing.ai.ResilioChatSettingsStore
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -49,6 +51,33 @@ private class IsolatedDatabaseContext(
 
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
+
+    @Test
+    fun askResilioApiKeyIsEncryptedAtRestAndCanBeRemoved() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val apiKey = "sk-resilio-instrumented-test-key-2026"
+        val prefs = context.getSharedPreferences("resilio_chat_settings", Context.MODE_PRIVATE)
+        ResilioChatSettingsStore.clearApiKey(context)
+        try {
+            ResilioChatSettingsStore.save(
+                context = context,
+                baseUrl = "https://provider.example/v1",
+                model = "test-model",
+                apiKey = apiKey,
+                dataSharingAllowed = false
+            )
+            assertEquals(apiKey, ResilioChatSettingsStore.loadApiKey(context))
+            val encrypted = prefs.getString("api_key_ciphertext", null)
+            assertNotNull(encrypted)
+            assertFalse(encrypted!!.contains(apiKey))
+            assertTrue(ResilioChatSettingsStore.load(context).hasApiKey)
+        } finally {
+            ResilioChatSettingsStore.clearApiKey(context)
+        }
+        assertEquals("", ResilioChatSettingsStore.loadApiKey(context))
+        assertFalse(ResilioChatSettingsStore.load(context).hasApiKey)
+    }
+
     @Test
     fun useAppContext() {
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
@@ -95,6 +124,20 @@ class ExampleInstrumentedTest {
             assertEquals(true, saved.isReviewed)
             assertEquals("Watched a tutorial, then kept scrolling", saved.activityDetail)
             assertEquals(true, saved.shouldFlag)
+            assertEquals(0, database.getPendingLateNightReviews().size)
+
+            // A later morning recollection updates durations/labels but must not
+            // reset the user's saved activity, intent or productivity review.
+            database.replaceLateNightUsage(
+                listOf(usage.copy(appLabel = "Video App Updated", foregroundMillis = 50 * 60_000L))
+            )
+            val afterRefresh = database.getLateNightUsage(dateKey).single()
+            assertEquals("Video App Updated", afterRefresh.appLabel)
+            assertEquals(50 * 60_000L, afterRefresh.foregroundMillis)
+            assertEquals("VIDEO", afterRefresh.activity)
+            assertEquals("Watched a tutorial, then kept scrolling", afterRefresh.activityDetail)
+            assertEquals(true, afterRefresh.intentional)
+            assertEquals(false, afterRefresh.productive)
             assertEquals(0, database.getPendingLateNightReviews().size)
         } finally {
             database.close()

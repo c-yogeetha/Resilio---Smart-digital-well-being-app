@@ -6,7 +6,7 @@ This guide describes the schema created by the current Android source and gives 
 
 - Database file: `resilio_local.db`
 - SQLite helper: `ResilioDatabase : SQLiteOpenHelper`
-- Current schema version: **10** (`DATABASE_VERSION`)
+- Current schema version: **11** (`DATABASE_VERSION`)
 - Android application ID: `com.team.wellbeing`
 - App-private path (device): `/data/user/0/com.team.wellbeing/databases/resilio_local.db`
 - Equivalent path on many Android builds: `/data/data/com.team.wellbeing/databases/resilio_local.db`
@@ -43,7 +43,7 @@ PRAGMA user_version;
 PRAGMA table_info(daily_check_ins);
 ```
 
-## 3. Current schema (version 10)
+## 3. Current schema (version 11)
 
 The following is the current table/column contract declared by `ResilioDatabase.kt`. `INTEGER` values used as booleans are stored as `0` or `1`. Timestamp columns ending in `_millis` are Unix epoch milliseconds. `date_key` is a local calendar date formatted `YYYY-MM-DD`.
 
@@ -68,6 +68,37 @@ The following is the current table/column contract declared by `ResilioDatabase.
 | `apps_with_usage` | INTEGER | No | Count of apps with usage; app names are not stored here |
 | `sampled_at_millis` | INTEGER | No | Time the aggregate was sampled |
 | `observation_status` | TEXT | No | `COMPLETE`, `PARTIAL`, or `LEGACY_UNVERIFIED`; default `LEGACY_UNVERIFIED` |
+
+### `app_daily_usage`
+
+| Column | SQLite type | Null? | Meaning |
+|---|---|---:|---|
+| `date_key` | TEXT | No | Local date |
+| `package_name` | TEXT | No | Package identifier, retained locally for detailed attribution |
+| `app_label` | TEXT | No | Display label resolved on device |
+| `category` | TEXT | Yes | Optional app category |
+| `foreground_millis` | INTEGER | No | App foreground duration for the date |
+
+Composite primary key: (`date_key`, `package_name`). This table is separate from the privacy-preserving daily aggregate. Current collection may leave it empty if only daily aggregate events are available.
+
+### `hourly_usage`
+
+| Column | SQLite type | Null? | Meaning |
+|---|---|---:|---|
+| `date_key` | TEXT | No | Local date |
+| `hour` | INTEGER | No | Local clock hour (0–23) |
+| `foreground_millis` | INTEGER | No | Aggregate foreground duration for the hour |
+
+Composite primary key: (`date_key`, `hour`).
+
+### `collection_metadata`
+
+| Column | SQLite type | Null? | Meaning |
+|---|---|---:|---|
+| `key` | TEXT | No | Metadata key, primary key |
+| `long_value` | INTEGER | No | Stored timestamp/counter value |
+
+Used for collector metadata such as the last successful background collection timestamp.
 
 ### `habit_completions`
 
@@ -132,6 +163,8 @@ Composite primary key: (`date_key`, `package_name`). `productive = 0` is the unp
 - `focus_tasks` stores the user's to-do items and associated focus-session timestamps.
 - `late_night_windows` records which nightly collection completed.
 - `late_night_usage` stores per-app rows for a night and the user's review decisions.
+- `app_daily_usage` and `hourly_usage` store optional detailed attribution separately from the daily aggregate; they can be empty when the collector only has aggregate observations.
+- `collection_metadata` stores collector status timestamps/counters.
 
 The current DDL does not declare SQL foreign-key constraints. Relationships are maintained by application code.
 
