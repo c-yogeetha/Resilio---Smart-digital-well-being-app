@@ -21,7 +21,7 @@ class WellbeingAnalyzerTest {
         )
 
         assertEquals(3, result.matchedDays)
-        assertTrue(result.patternSummary.contains("Not enough matched days"))
+        assertTrue(result.patternSummary.contains("3 matched days"))
     }
 
     @Test
@@ -78,7 +78,7 @@ class WellbeingAnalyzerTest {
     }
 
     @Test
-    fun keepsThirtyDaysForChartsWhileAveragesUseOnlyFourteenDays() {
+    fun calculatesAveragesAcrossTheFullThirtyDayCalendarWindow() {
         val today = java.time.LocalDate.of(2026, 12, 2)
         val records = (0 until 31).map { daysAgo ->
             DailyWellbeingRecord(
@@ -94,8 +94,63 @@ class WellbeingAnalyzerTest {
         val result = WellbeingAnalyzer.analyze(records)
 
         assertEquals(30, result.records.size)
-        assertEquals(1L * 60L * 60L * 1000L, result.averageScreenTimeMillis)
-        assertEquals(14, result.screenTimeDays)
+        assertEquals(5L * 60L * 60L * 1000L + 48L * 60L * 1000L, result.averageScreenTimeMillis)
+        assertEquals(30, result.screenTimeDays)
+    }
+
+    @Test
+    fun findsPatternsAcrossSparseCheckInsWithoutImputingMissingDays() {
+        val sparse = listOf(
+            record("2026-12-02", 7, 9, 360),
+            record("2026-11-24", 6, 8, 390),
+            record("2026-11-15", 2, 4, 480),
+            record("2026-11-07", 1, 3, 450)
+        )
+        val result = WellbeingAnalyzer.analyze(
+            sparse + DailyWellbeingRecord(
+                dateKey = "2026-11-10", screenTimeMillis = 5L * 60L * 60L * 1000L,
+                stressLevel = null, sleepMinutes = null, sleepQuality = null,
+                usageObservationStatus = UsageObservationStatus.COMPLETE
+            ),
+            referenceDate = java.time.LocalDate.parse("2026-12-02")
+        )
+
+        assertEquals(5, result.screenTimeDays)
+        assertEquals(4, result.matchedDays)
+        assertTrue(result.patternSummary.contains("across 4 matched days"))
+        assertTrue(result.patternSummary.contains("stress ratings"))
+        assertEquals(5, result.records.size)
+    }
+
+    @Test
+    fun comparesSleepIndependentlyWhenStressCheckInsAreMissing() {
+        val sparse = listOf(
+            record("2026-12-02", 7, 9, 360),
+            record("2026-11-24", 6, 8, 390),
+            record("2026-11-15", 2, 4, 480),
+            record("2026-11-07", 1, 3, 450)
+        ).map { it.copy(stressLevel = null) }
+
+        val result = WellbeingAnalyzer.analyze(
+            sparse,
+            referenceDate = java.time.LocalDate.parse("2026-12-02")
+        )
+
+        assertEquals(0, result.matchedDays)
+        assertTrue(result.patternSummary.contains("self-reported stress ratings: 0 matched days"))
+        assertTrue(result.patternSummary.contains("self-reported sleep duration: across 4 matched days"))
+    }
+
+    @Test
+    fun ignoresRecordsOutsideExplicitThirtyDayWindow() {
+        val inWindow = record("2026-12-01", 5, 8)
+        val tooOld = record("2026-11-01", 1, 2)
+        val result = WellbeingAnalyzer.analyze(
+            listOf(inWindow, tooOld),
+            referenceDate = java.time.LocalDate.parse("2026-12-02")
+        )
+        assertEquals(1, result.records.size)
+        assertEquals(1, result.screenTimeDays)
     }
 
     @Test
@@ -119,7 +174,7 @@ class WellbeingAnalyzerTest {
         val visiblePartial = result.records.single { it.dateKey == "2026-11-30" }
         assertEquals(12L * 60L * 60L * 1000L, visiblePartial.screenTimeMillis)
         assertEquals(UsageObservationStatus.PARTIAL, visiblePartial.usageObservationStatus)
-        assertTrue(result.patternSummary.contains("Not enough matched days"))
+        assertTrue(result.patternSummary.contains("3 matched days"))
     }
 
     @Test

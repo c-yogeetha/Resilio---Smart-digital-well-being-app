@@ -32,4 +32,18 @@ class LateNightUsageRepositoryTest {
         assertEquals(java.time.LocalDateTime.of(2026, 11, 30, 5, 0).atZone(zone).toInstant().toEpochMilli(), end)
     }
 
+    @Test
+    fun excludesLauncherSystemUiOwnAppAndNonLaunchableComponents() {
+        assertEquals(false, shouldIncludeLateNightPackage("com.android.launcher", "com.team.wellbeing", "com.android.launcher", true))
+        assertEquals(false, shouldIncludeLateNightPackage("com.android.systemui", "com.team.wellbeing", "com.android.launcher", true))
+        assertEquals(false, shouldIncludeLateNightPackage("com.team.wellbeing", "com.team.wellbeing", "com.android.launcher", true))
+        assertEquals(false, shouldIncludeLateNightPackage("com.android.permissioncontroller", "com.team.wellbeing", "com.android.launcher", false))
+    }
+
+    @Test
+    fun keepsLaunchableUserAppsIncludingPreinstalledLaunchersOutsideDefaultHome() {
+        assertEquals(true, shouldIncludeLateNightPackage("com.example.reader", "com.team.wellbeing", "com.android.launcher", true))
+        assertEquals(true, shouldIncludeLateNightPackage("com.vendor.notes", "com.team.wellbeing", "com.android.launcher", true))
+    }
+
 }

@@ -110,7 +110,7 @@ internal fun InsightsScreen(
         Text("Insights", color = ResilioWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Your charts can show a day, week or month. Pattern comparisons and recommendations use the latest 14 days.",
+            "Charts, personal baselines and pattern comparisons use up to 30 calendar days. Missing dates are skipped, not filled in.",
             color = ResilioMuted,
             fontSize = 12.sp
         )
@@ -144,20 +144,23 @@ internal fun InsightsScreen(
                 Spacer(Modifier.height(9.dp))
                 androidx.compose.material3.HorizontalDivider(color = ResilioPanelAlt)
                 Spacer(Modifier.height(10.dp))
-                Text("14-DAY PERSONAL ANALYSIS", color = ResilioLavender, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("30-DAY PERSONAL ANALYSIS", color = ResilioLavender, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Spacer(Modifier.height(7.dp))
                 CoverageRow("Screen-time days", insights.screenTimeDays)
                 CoverageRow("Daily check-ins", insights.checkInDays)
                 CoverageRow("Matched days", insights.matchedDays)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Matched days contain both a screen-time total and a stress check-in. Pattern comparisons need at least four matched days. Missing dates are not counted as zero.",
+                    "A matched day has a complete screen-time total and a self-reported stress rating. Resilio searches the full 30-day window, so entries do not need to be daily. Missing dates and missing values are skipped, never treated as zero.",
                     color = ResilioMuted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
                 )
             }
         }
+
+        Spacer(Modifier.height(14.dp))
+        PersonalBaselineCard(baseline)
 
         Spacer(Modifier.height(14.dp))
         Text("YOUR RECENT AVERAGES", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
@@ -1061,7 +1064,7 @@ private fun PersonalBaselineCard(analysis: PersonalBaselineAnalysis) {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
             Text("PERSONAL BASELINE", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             Spacer(Modifier.height(6.dp))
-            Text("Previous ${policy.windowDays} calendar days; comparison day excluded. Each measure needs ${policy.minimumObservations} valid days. Missing dates are not zero.", color = ResilioMuted, fontSize = 10.sp, lineHeight = 15.sp)
+            Text("Previous ${policy.windowDays} calendar days; comparison day excluded. Each measure needs ${policy.minimumObservations} observed values. Missing dates are skipped.", color = ResilioMuted, fontSize = 10.sp, lineHeight = 15.sp)
             Spacer(Modifier.height(12.dp))
             BaselineMetricRow(analysis, BaselineMetric.SCREEN_TIME, "Screen time") { UsageStatsRepository.formatDuration(it.toLong()) }
             BaselineMetricRow(analysis, BaselineMetric.SLEEP_DURATION, "Sleep duration") { formatSleepDuration(it.roundToInt()) }

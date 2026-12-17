@@ -49,6 +49,23 @@ enum class LateNightActivity(val label: String) {
 
 internal data class LateNightUsageEvent(val time: Long, val type: Int, val packageName: String, val className: String)
 
+/**
+ * Keeps foreground attribution focused on user-facing apps. The default launcher,
+ * Android System UI, Resilio itself and non-launchable system components are not
+ * meaningful intentional app-use rows for a user's overnight review.
+ */
+internal fun shouldIncludeLateNightPackage(
+    packageName: String,
+    ownPackageName: String,
+    defaultHomePackageName: String?,
+    hasLaunchIntent: Boolean,
+    systemUiPackageName: String = "com.android.systemui"
+): Boolean = packageName.isNotBlank() &&
+    packageName != ownPackageName &&
+    packageName != defaultHomePackageName &&
+    packageName != systemUiPackageName &&
+    hasLaunchIntent
+
 /** Attributes each foreground interval to the most recently resumed app, avoiding multi-window double counting. */
 internal fun aggregateLateNightUsage(
     events: List<LateNightUsageEvent>, startMillis: Long, endMillis: Long, excludedPackage: String
@@ -111,6 +128,11 @@ object LateNightUsageRepository {
         val queried = try {
             manager.queryEvents((start - 24L * 60L * 60L * 1000L).coerceAtLeast(0L), end)
         } catch (_: SecurityException) { return null } ?: return null
+        val defaultHomeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        @Suppress("DEPRECATION")
+        val defaultHomePackage = context.packageManager
+            .resolveActivity(defaultHomeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName
         val events = mutableListOf<LateNightUsageEvent>()
         val event = UsageEvents.Event()
         while (queried.hasNextEvent()) {
@@ -119,6 +141,17 @@ object LateNightUsageRepository {
         }
         val durations = aggregateLateNightUsage(events, start, end, context.packageName)
         return durations.mapNotNull { (packageName, duration) ->
+            val launchable = try {
+                context.packageManager.getLaunchIntentForPackage(packageName) != null
+            } catch (_: RuntimeException) {
+                false
+            }
+            if (!shouldIncludeLateNightPackage(
+                    packageName = packageName,
+                    ownPackageName = context.packageName,
+                    defaultHomePackageName = defaultHomePackage,
+                    hasLaunchIntent = launchable
+                )) return@mapNotNull null
             val label = try {
                 val info = if (Build.VERSION.SDK_INT >= 33) context.packageManager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
                     else @Suppress("DEPRECATION") context.packageManager.getApplicationInfo(packageName, 0)
