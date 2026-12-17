@@ -15,13 +15,21 @@ enum class UsageCollectionStatus {
     UNAVAILABLE
 }
 
-/** A privacy-preserving daily aggregate. Individual app names are never stored. */
+/**
+ * A per-day aggregate. App identities and app-level durations, when collected,
+ * are stored separately in AppDailyUsage rows rather than in this snapshot.
+ */
 data class DailyUsageSnapshot(
     val dateKey: String,
     val totalForegroundMillis: Long,
     val appsWithUsage: Int,
     val sampledAtMillis: Long,
-    val observationStatus: UsageObservationStatus = UsageObservationStatus.LEGACY_UNVERIFIED
+    val observationStatus: UsageObservationStatus = UsageObservationStatus.LEGACY_UNVERIFIED,
+    val collectorVersion: Int = 1,
+    val unlockCount: Int? = null,
+    val firstUseMinute: Int? = null,
+    val lastUseMinute: Int? = null,
+    val longestSessionMillis: Long? = null
 )
 
 /** A day assembled from the usage aggregate and the user's optional check-in. */
@@ -33,7 +41,12 @@ data class DailyWellbeingRecord(
     val sleepQuality: Int?,
     val usageObservationStatus: UsageObservationStatus? = null,
     val lateNightPhoneMinutes: Int? = null,
-    val mainPhonePurpose: PhoneUsePurpose = PhoneUsePurpose.UNKNOWN
+    val mainPhonePurpose: PhoneUsePurpose = PhoneUsePurpose.UNKNOWN,
+    val collectorVersion: Int? = null,
+    val unlockCount: Int? = null,
+    val firstUseMinute: Int? = null,
+    val lastUseMinute: Int? = null,
+    val longestSessionMillis: Long? = null
 )
 
 data class UsageCoverageSummary(
@@ -104,3 +117,20 @@ data class WellbeingInsights(
         )
     }
 }
+
+
+/** Per-app daily attribution. Package names and labels remain on-device. */
+data class AppDailyUsage(
+    val dateKey: String,
+    val packageName: String,
+    val appLabel: String,
+    val category: String?,
+    val foregroundMillis: Long
+)
+
+/** One local-clock hour's foreground usage total. */
+data class HourlyUsage(
+    val dateKey: String,
+    val hour: Int,
+    val foregroundMillis: Long
+)

@@ -115,14 +115,50 @@ class UsageStatsRepositoryTest {
             events.filter { it.timestampMillis >= start && it.timestampMillis < end }
         }
 
-        assertEquals(listOf("2024-01-01", "2024-01-02"), result.observations.map { it.dateKey })
+        assertEquals(listOf("2024-01-01", "2024-01-02", "2024-01-03"), result.observations.map { it.dateKey })
         assertEquals(60L * 60L * 1000L, result.observations[0].totalForegroundMillis)
         assertEquals(2L * 60L * 60L * 1000L, result.observations[1].totalForegroundMillis)
+        assertEquals(0L, result.observations[2].totalForegroundMillis)
         assertEquals(1, result.observations[0].appsWithUsage)
         assertEquals(2, result.observations[1].appsWithUsage)
-        assertEquals(3, queryRanges.distinct().size)
-        assertEquals(UsageObservationStatus.COMPLETE, result.observations[0].observationStatus)
+        assertEquals(0, result.observations[2].appsWithUsage)
+        assertEquals(1, queryRanges.size)
+        assertEquals(dayOne - 24L * 60L * 60L * 1000L, queryRanges.single().first)
+        assertEquals(now, queryRanges.single().second)
+        assertEquals(dayOne + 23L * 60L * 60L * 1000L, result.earliestEventTimestampMillis)
+        assertEquals(UsageObservationStatus.PARTIAL, result.observations[0].observationStatus)
         assertEquals(UsageObservationStatus.COMPLETE, result.observations[1].observationStatus)
+        assertEquals(UsageObservationStatus.PARTIAL, result.observations[2].observationStatus)
+    }
+
+    @Test
+    fun nonEmptyEventQueryRecordsCoveredDaysWithZeroForegroundUsage() {
+        val zone = ZoneId.of("UTC")
+        val dayOne = LocalDate.parse("2024-01-01").atStartOfDay(zone).toInstant().toEpochMilli()
+        val now = dayOne + 2L * 24L * 60L * 60L * 1000L + 12L * 60L * 60L * 1000L
+
+        val result = UsageStatsRepository.collectDailyUsageFromEvents(
+            nowMillis = now,
+            lookbackDays = 2,
+            zoneId = zone,
+            packageName = "com.resilio",
+            hasUsageAccess = true,
+            usageStatsServiceAvailable = true
+        ) { _, _ ->
+            listOf(
+                ForegroundUsageEvent(
+                    dayOne + 23L * 60L * 60L * 1000L,
+                    android.app.usage.UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                    "android"
+                )
+            )
+        }
+
+        assertEquals(listOf("2024-01-01", "2024-01-02", "2024-01-03"), result.observations.map { it.dateKey })
+        assertTrue(result.observations.all { it.totalForegroundMillis == 0L && it.appsWithUsage == 0 })
+        assertEquals(UsageObservationStatus.PARTIAL, result.observations[0].observationStatus)
+        assertEquals(UsageObservationStatus.COMPLETE, result.observations[1].observationStatus)
+        assertEquals(UsageObservationStatus.PARTIAL, result.observations[2].observationStatus)
     }
 
     @Test

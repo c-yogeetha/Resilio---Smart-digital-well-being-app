@@ -2,6 +2,7 @@ package com.team.wellbeing.ui.screens
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
@@ -56,13 +57,14 @@ import com.team.wellbeing.data.HabitCatalog
 import com.team.wellbeing.data.HabitDefinition
 import com.team.wellbeing.data.DailyCheckIn
 import com.team.wellbeing.data.PhoneUsePurpose
-import com.team.wellbeing.data.DailyUsageSnapshot
 import com.team.wellbeing.data.FocusSessionTimer
 import com.team.wellbeing.data.FocusSessionNotifications
 import com.team.wellbeing.data.LateNightAppUsage
 import com.team.wellbeing.data.LateNightReviewScheduler
 import com.team.wellbeing.data.LateNightUsageRepository
 import com.team.wellbeing.data.ResilioDatabase
+import com.team.wellbeing.data.AndroidUsageEventSource
+import com.team.wellbeing.data.RefreshUseCase
 import com.team.wellbeing.data.ScreenTimeSnapshot
 import com.team.wellbeing.data.UsageStatsRepository
 import com.team.wellbeing.data.WellbeingAnalyzer
@@ -86,7 +88,8 @@ private data class DashboardRefreshState(
     val aiAdvisor: WellbeingAdvisorResult,
     val completedHabitIds: Set<String>,
     val lateNightUsage: List<LateNightAppUsage>,
-    val lateNightWindowCollected: Boolean
+    val lateNightWindowCollected: Boolean,
+    val lastBackgroundCollectionAt: Long?
 )
 
 @Composable
@@ -134,6 +137,7 @@ fun DashboardScreen(
     var focusTasks by remember { mutableStateOf<List<FocusTask>>(emptyList()) }
     var lateNightUsage by remember { mutableStateOf<List<LateNightAppUsage>>(emptyList()) }
     var lateNightWindowCollected by remember { mutableStateOf(false) }
+    var lastBackgroundCollectionAt by remember { mutableStateOf<Long?>(null) }
     var showDeleteDataConfirmation by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -148,16 +152,11 @@ fun DashboardScreen(
             try {
                 val refreshed = withContext(Dispatchers.IO) {
                     val analyticsHistoryDays = UsageStatsRepository.MAX_HISTORICAL_LOOKBACK_DAYS
-                    val collection = UsageStatsRepository.collectRecentDailyUsage(
-                        context.applicationContext, refreshTime, analyticsHistoryDays
-                    )
-                    if (saveUsageSnapshot && collection.hasUsageAccess && collection.usageStatsServiceAvailable) {
-                        database.replaceRecentUsageSnapshots(
-                            sinceDateKey = collection.windowStartDateKey,
-                            untilDateKeyExclusive = refreshDate.plusDays(1).toString(),
-                            snapshots = collection.observations
-                        )
-                    }
+                    val collection = RefreshUseCase(
+                        database = database,
+                        eventSource = AndroidUsageEventSource(context.applicationContext),
+                        packageName = context.packageName
+                    ).refresh(mergeSnapshots = saveUsageSnapshot).collection
                     val expectedNightDateKey = LateNightUsageRepository.previousNightWindow(refreshTime).first
                     if (collection.hasUsageAccess && collection.usageStatsServiceAvailable && LocalTime.now().hour >= LateNightUsageRepository.REVIEW_HOUR) {
                         val nightRows = LateNightUsageRepository.collectPreviousNight(context.applicationContext, refreshTime)
@@ -168,16 +167,20 @@ fun DashboardScreen(
                     }
                     val nightReviewRows = database.getLateNightUsage(expectedNightDateKey)
                     val nightWindowCollected = database.wasLateNightWindowCollected(expectedNightDateKey)
-                    val todayUsage = UsageStatsRepository.getTodaySnapshot(context.applicationContext, refreshTime)
-                    if (saveUsageSnapshot && todayUsage.hasUsageData) {
-                        database.saveUsageSnapshot(DailyUsageSnapshot(
-                            dateKey = refreshDateKey,
-                            totalForegroundMillis = todayUsage.totalForegroundMillis,
-                            appsWithUsage = todayUsage.appsWithUsage,
-                            sampledAtMillis = refreshTime,
-                            observationStatus = UsageObservationStatus.PARTIAL
-                        ))
+                    val todayObservation = collection.todayObservation
+                    val savedTodayUsage = if (todayObservation == null) {
+                        database.getRecentWellbeingRecords(
+                            refreshDateKey, 1, refreshDate.plusDays(1).toString()
+                        ).firstOrNull()?.screenTimeMillis
+                    } else {
+                        null
                     }
+                    val todayUsage = ScreenTimeSnapshot(
+                        hasUsageAccess = collection.hasUsageAccess,
+                        totalForegroundMillis = todayObservation?.totalForegroundMillis ?: savedTodayUsage ?: 0L,
+                        appsWithUsage = todayObservation?.appsWithUsage ?: 0,
+                        hasUsageData = todayObservation != null || savedTodayUsage != null
+                    )
                     val historyStart = refreshDate.minusDays(analyticsHistoryDays.toLong()).toString()
                     val history = database.getRecentWellbeingRecords(
                         historyStart, analyticsHistoryDays + 1, refreshDate.plusDays(1).toString()
@@ -222,7 +225,8 @@ fun DashboardScreen(
                         ),
                         completedHabitIds = database.getCompletedHabitIds(refreshDateKey),
                         lateNightUsage = nightReviewRows,
-                        lateNightWindowCollected = nightWindowCollected
+                        lateNightWindowCollected = nightWindowCollected,
+                        lastBackgroundCollectionAt = database.getLastBackgroundCollectionAt()
                     )
                 }
                 if (todayKey != refreshDateKey) return@launch
@@ -235,6 +239,7 @@ fun DashboardScreen(
                 completedHabitIds = refreshed.completedHabitIds
                 lateNightUsage = refreshed.lateNightUsage
                 lateNightWindowCollected = refreshed.lateNightWindowCollected
+                lastBackgroundCollectionAt = refreshed.lastBackgroundCollectionAt
                 if (refreshed.lateNightWindowCollected && refreshed.lateNightUsage.isNotEmpty() && selectedTab == 0) {
                     selectedTab = 3
                 }
@@ -298,7 +303,9 @@ fun DashboardScreen(
                         WellbeingCsvExporter.build(
                             records = database.getAllWellbeingRecords(),
                             completedHabitIdsByDate = database.getHabitCompletionsByDate(),
-                            lateNightUsage = database.getAllLateNightUsage()
+                            lateNightUsage = database.getAllLateNightUsage(),
+                            appDailyUsage = database.getAllAppDailyUsage(),
+                            hourlyUsage = database.getAllHourlyUsage()
                         )
                     }
                     withContext(Dispatchers.IO) {
@@ -632,6 +639,13 @@ fun DashboardScreen(
                 insights = insights,
                 onExportClick = { exportCsvLauncher.launch("resilio-wellbeing-export.csv") },
                 onDeleteClick = { showDeleteDataConfirmation = true },
+                lastBackgroundCollectionAt = lastBackgroundCollectionAt,
+                onOpenAppSettings = {
+                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                    }
+                    context.startActivity(intent)
+                },
                 modifier = Modifier.padding(innerPadding)
             )
             else -> Column(
@@ -810,7 +824,7 @@ fun DashboardScreen(
 
             Spacer(Modifier.height(14.dp))
             Text(
-                "Screen-time totals come from Android Usage Access. Resilio displays an aggregate only; it does not save app names.",
+                "Daily screen-time totals are aggregated. App names and durations collected for Late Night review are stored locally on this device; they are not uploaded.",
                 color = ResilioMuted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp

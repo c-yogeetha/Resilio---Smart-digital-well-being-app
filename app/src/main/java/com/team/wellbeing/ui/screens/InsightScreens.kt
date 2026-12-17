@@ -3,6 +3,10 @@ package com.team.wellbeing.ui.screens
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.widget.Toast
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -234,8 +238,14 @@ private fun DailyLogCard(record: com.team.wellbeing.data.DailyWellbeingRecord) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text(formatDateLabel(record.dateKey), color = ResilioWhite, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Spacer(Modifier.height(5.dp))
+            val screenTimeLabel = record.screenTimeMillis?.let { UsageStatsRepository.formatDuration(it) } ?: "not recorded"
+            val usageStatusLabel = when (record.usageObservationStatus) {
+                com.team.wellbeing.data.UsageObservationStatus.PARTIAL -> " · incomplete lower bound"
+                com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED -> " · unverified"
+                else -> ""
+            }
             Text(
-                "Screen time: " + (record.screenTimeMillis?.let { UsageStatsRepository.formatDuration(it) } ?: "not recorded"),
+                "Screen time: $screenTimeLabel$usageStatusLabel",
                 color = ResilioMuted,
                 fontSize = 11.sp
             )
@@ -376,18 +386,38 @@ private fun WeeklyScreenTimeChart(
     rangeIndex: Int
 ) {
     val days = records.filter { it.screenTimeMillis != null }.sortedBy { it.dateKey }
+    val completeDays = days.filter { it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.COMPLETE }
     val points = when (rangeIndex) {
-        0 -> days.takeLast(1).map { ScreenTimeBarDatum("Latest", it.screenTimeMillis ?: 0L) }
-        2 -> days.takeLast(30).chunked(7).mapIndexed { index, group ->
-            ScreenTimeBarDatum("${group.first().dateKey.takeLast(2)}–${group.last().dateKey.takeLast(2)}", group.mapNotNull { it.screenTimeMillis }.average().toLong())
+        0 -> days.takeLast(1).map {
+            val suffix = if (it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL) "†" else ""
+            ScreenTimeBarDatum("Latest$suffix", it.screenTimeMillis ?: 0L)
         }
-        else -> days.takeLast(7).map { ScreenTimeBarDatum(formatChartDay(it.dateKey), it.screenTimeMillis ?: 0L) }
+        2 -> days.takeLast(30).chunked(7).mapNotNull { group ->
+            val completeGroup = group.filter {
+                it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.COMPLETE
+            }
+            if (completeGroup.isEmpty()) {
+                null
+            } else {
+                val suffix = if (group.any {
+                    it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL
+                }) "†" else ""
+                ScreenTimeBarDatum(
+                    "${group.first().dateKey.takeLast(2)}–${group.last().dateKey.takeLast(2)}$suffix",
+                    completeGroup.mapNotNull { it.screenTimeMillis }.average().toLong()
+                )
+            }
+        }
+        else -> days.takeLast(7).map {
+            val suffix = if (it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL) "†" else ""
+            ScreenTimeBarDatum("${formatChartDay(it.dateKey)}$suffix", it.screenTimeMillis ?: 0L)
+        }
     }
     val summary = when (rangeIndex) {
-        0 -> points.lastOrNull()?.value?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
-        2 -> days.takeLast(30).mapNotNull { it.screenTimeMillis }.takeIf { it.isNotEmpty() }
+        0 -> days.lastOrNull()?.screenTimeMillis?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
+        2 -> completeDays.takeLast(30).mapNotNull { it.screenTimeMillis }.takeIf { it.isNotEmpty() }
             ?.average()?.toLong()?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
-        else -> points.map { it.value }.takeIf { it.isNotEmpty() }
+        else -> completeDays.takeLast(7).mapNotNull { it.screenTimeMillis }.takeIf { it.isNotEmpty() }
             ?.average()?.toLong()?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
     }
     val rangeDescription = when (rangeIndex) {
@@ -406,7 +436,11 @@ private fun WeeklyScreenTimeChart(
                 }
                 Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
                     Text(summary, color = ResilioWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text(if (rangeIndex == 0) "latest" else "daily average", color = ResilioMuted, fontSize = 8.sp)
+                    Text(
+                        if (rangeIndex == 0) "latest recorded" else "complete-day average",
+                        color = ResilioMuted,
+                        fontSize = 8.sp
+                    )
                 }
             }
             Spacer(Modifier.height(17.dp))
@@ -416,8 +450,7 @@ private fun WeeklyScreenTimeChart(
                 ScreenTimeBarChart(points, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    if (rangeIndex == 2) "Each bar is the average of up to seven recorded days. Missing dates are not treated as zero."
-                    else "Bars represent recorded daily foreground totals. Tap a bar to inspect its value; this is descriptive, not a target or limit.",
+                    "† marks an incomplete lower bound. It remains visible for context but is excluded from averages and pattern comparisons. Missing dates are not treated as zero.",
                     color = ResilioMuted,
                     fontSize = 9.sp,
                     lineHeight = 14.sp
@@ -852,6 +885,8 @@ internal fun ProfileScreen(
     insights: WellbeingInsights,
     onExportClick: () -> Unit,
     onDeleteClick: () -> Unit,
+    lastBackgroundCollectionAt: Long?,
+    onOpenAppSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -869,7 +904,7 @@ internal fun ProfileScreen(
         Surface(color = ResilioPanel, shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 PrivacyRow("Storage", "Check-ins, daily usage totals, late-night app usage, reviews and tasks are stored in the app's local SQLite database.")
-                PrivacyRow("App usage", "Resilio reads app names and foreground durations for your late-night review. This information stays on this device.")
+                PrivacyRow("App usage", "Daily screen-time totals are aggregated. App names and foreground durations collected for Late Night review are stored locally on this device.")
                 PrivacyRow("Sleep", "Sleep duration and quality are entered by you; they are not automatically detected.")
                 PrivacyRow("Analysis", "Pattern comparisons and recommendations are calculated locally from saved records.")
                 PrivacyRow("Habits and tasks", "Daily practice completions, to-do items and focus-session details are stored locally.")
@@ -893,6 +928,28 @@ internal fun ProfileScreen(
                     fontSize = 11.sp,
                     lineHeight = 17.sp
                 )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Surface(color = ResilioPanel, shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text("BACKGROUND COLLECTION", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                val collectionLabel = lastBackgroundCollectionAt?.let {
+                    DateTimeFormatter.ofPattern("dd MMM yyyy, h:mm a", Locale.getDefault())
+                        .withZone(ZoneId.systemDefault())
+                        .format(Instant.ofEpochMilli(it))
+                } ?: "Not recorded yet"
+                Text("Last background collection: $collectionLabel", color = ResilioWhite, fontSize = 13.sp)
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "Android battery optimisation and some device manufacturers may delay background work. Keep Usage Access enabled for accurate collection.",
+                    color = ResilioMuted, fontSize = 11.sp, lineHeight = 17.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = onOpenAppSettings, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open app settings", color = ResilioWhite)
+                }
             }
         }
         Spacer(Modifier.height(18.dp))

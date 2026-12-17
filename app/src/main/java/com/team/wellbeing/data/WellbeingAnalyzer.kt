@@ -21,18 +21,28 @@ object WellbeingAnalyzer {
             // Older database versions did not retain collection status. Do not display
             // those historical screen-time values as if they were verified measurements.
             .map { record ->
-                if (record.usageObservationStatus == UsageObservationStatus.LEGACY_UNVERIFIED) {
+                if (
+                    record.screenTimeMillis != null &&
+                    record.usageObservationStatus != UsageObservationStatus.COMPLETE &&
+                    record.usageObservationStatus != UsageObservationStatus.PARTIAL
+                ) {
                     record.copy(screenTimeMillis = null)
                 } else record
             }
         val recent = chartRecords.take(ANALYSIS_WINDOW_DAYS)
 
-        val screenRecords = recent.filter { it.screenTimeMillis != null }
+        // Partial totals are lower bounds. Keep them available to charts/logs,
+        // but never use them in averages, recommendations or matched-day patterns.
+        val screenRecords = recent.filter {
+            it.screenTimeMillis != null && it.usageObservationStatus == UsageObservationStatus.COMPLETE
+        }
         val checkIns = recent.filter {
             it.stressLevel != null && it.sleepMinutes != null && it.sleepQuality != null
         }
         val matched = recent.filter {
-            it.screenTimeMillis != null && it.stressLevel != null
+            it.screenTimeMillis != null &&
+                it.usageObservationStatus == UsageObservationStatus.COMPLETE &&
+                it.stressLevel != null
         }
 
         val averageScreenTime = screenRecords
