@@ -84,6 +84,11 @@ data class WellbeingRecommendation(
     val action: String
 )
 
+data class WellbeingPatternSection(
+    val title: String,
+    val points: List<String>
+)
+
 data class WellbeingInsights(
     val records: List<DailyWellbeingRecord>,
     val averageScreenTimeMillis: Long?,
@@ -94,6 +99,7 @@ data class WellbeingInsights(
     val checkInDays: Int,
     val matchedDays: Int,
     val patternSummary: String,
+    val patternSections: List<WellbeingPatternSection> = emptyList(),
     val recommendations: List<WellbeingRecommendation>,
     val sleepDays: Int = 0,
     val stressDays: Int = 0

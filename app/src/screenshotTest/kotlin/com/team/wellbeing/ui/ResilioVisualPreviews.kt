@@ -34,6 +34,7 @@ import com.team.wellbeing.data.UsageCollectionStatus
 import com.team.wellbeing.data.UsageCoverageSummary
 import com.team.wellbeing.data.UsageObservationStatus
 import com.team.wellbeing.data.WellbeingInsights
+import com.team.wellbeing.data.WellbeingPatternSection
 import com.team.wellbeing.data.WellbeingRecommendation
 import com.team.wellbeing.ui.screens.HabitsScreen
 import com.team.wellbeing.ui.screens.InsightsScreen
@@ -77,6 +78,11 @@ private val insightPreview = WellbeingInsights(
     checkInDays = 7,
     matchedDays = 7,
     patternSummary = "Your higher screen-time days also include higher reported stress in this sample. This is a personal association, not evidence that one caused the other.",
+    patternSections = listOf(
+        WellbeingPatternSection("Recorded-data picture", listOf("7 verified days average 4h 12m; 7 sleep and stress check-ins are available.")),
+        WellbeingPatternSection("Early direction", listOf("Recent sleep entries are similar to the earlier part of this sample.")),
+        WellbeingPatternSection("Screen-time comparison", listOf("Stress: higher on higher-screen-time days across 7 matched days.", "Sleep: no clear difference across 7 matched days."))
+    ),
     recommendations = listOf(WellbeingRecommendation("Take a short reset", "A short pause can create space between sessions.", "Try a five-minute phone-free break.")),
     sleepDays = 7,
     stressDays = 7
