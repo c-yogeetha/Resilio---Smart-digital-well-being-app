@@ -93,7 +93,77 @@ object WellbeingAnalyzer {
                 comparePatternSource(historicalRecords)
         } else ""
 
-        return "30-day pattern check. $verified$historical These are descriptive associations in your recorded entries, not evidence that screen time caused a change in sleep or stress."
+        val observedOverview = buildObservedOverview(records)
+        return "30-day pattern check. $observedOverview $verified$historical These are descriptive associations in your recorded entries, not evidence that screen time caused a change in sleep or stress."
+    }
+
+    /** Gives users a useful descriptive result before enough matched days exist for a paired comparison. */
+    private fun buildObservedOverview(records: List<DailyWellbeingRecord>): String {
+        val ordered = records.sortedBy { it.dateKey }
+        val verifiedScreen = ordered.mapNotNull { record ->
+            if (record.usageObservationStatus == UsageObservationStatus.COMPLETE) {
+                record.screenTimeMillis?.let { record.dateKey to it.toDouble() }
+            } else null
+        }
+        val sleep = ordered.mapNotNull { record ->
+            record.sleepMinutes?.takeIf { it in 0..720 }?.let { record.dateKey to it.toDouble() }
+        }
+        val stress = ordered.mapNotNull { record ->
+            record.stressLevel?.takeIf { it in 1..10 }?.let { record.dateKey to it.toDouble() }
+        }
+        val partialDays = ordered.count { it.screenTimeMillis != null && it.usageObservationStatus == UsageObservationStatus.PARTIAL }
+        val legacyDays = ordered.count { it.screenTimeMillis != null && it.usageObservationStatus == UsageObservationStatus.LEGACY_UNVERIFIED }
+
+        val summary = buildList {
+            if (verifiedScreen.isNotEmpty()) {
+                add("${verifiedScreen.size} verified screen-time days average ${UsageStatsRepository.formatDuration(verifiedScreen.map { it.second }.average().toLong())}.")
+            }
+            if (sleep.isNotEmpty()) {
+                val latest = sleep.last()
+                add("${sleep.size} self-reported sleep entries average ${formatSleepDuration(sleep.map { it.second }.average().roundToInt())}; latest ${formatSleepDuration(latest.second.roundToInt())} on ${latest.first}.")
+            }
+            if (stress.isNotEmpty()) {
+                val latest = stress.last()
+                add("${stress.size} self-reported stress entries average %.1f/10; latest ${latest.second.roundToInt()}/10 on ${latest.first}.".format(java.util.Locale.getDefault(), stress.map { it.second }.average()))
+            }
+            if (partialDays > 0) add("$partialDays screen-time readings are incomplete lower bounds and are not included in verified averages.")
+            if (legacyDays > 0) add("$legacyDays older screen-time totals have unverified collection coverage and are kept separate.")
+        }
+
+        val earlyTrends = buildList {
+            trendDescription("Sleep", sleep, 45.0, "minutes")?.let(::add)
+            trendDescription("Stress", stress, 0.8, "points")?.let(::add)
+            trendDescription("Screen time", verifiedScreen, 30.0 * 60.0 * 1000.0, "time")?.let(::add)
+        }
+        val summaryText = summary.joinToString(" ").ifBlank {
+            "No valid screen-time, sleep or stress values were saved in this 30-day window yet."
+        }
+        val trendText = earlyTrends.takeIf { it.isNotEmpty() }?.joinToString(" ")
+            ?: "A more reliable day-to-day comparison will appear as more dated entries are saved."
+        return "Recorded-data picture: $summaryText Early direction: $trendText"
+    }
+
+    private fun trendDescription(
+        label: String,
+        values: List<Pair<String, Double>>,
+        threshold: Double,
+        unit: String
+    ): String? {
+        if (values.size < 4) return null
+        val split = values.size / 2
+        val earlier = values.take(split).map { it.second }.average()
+        val recent = values.drop(split).map { it.second }.average()
+        val difference = recent - earlier
+        if (kotlin.math.abs(difference) < threshold) {
+            return "$label entries were similar across the earlier and more recent halves of the recorded sample."
+        }
+        val direction = if (difference > 0) "higher" else "lower"
+        val amount = when (unit) {
+            "minutes" -> "${kotlin.math.abs(difference).roundToInt()} minutes"
+            "points" -> "%.1f points".format(java.util.Locale.getDefault(), kotlin.math.abs(difference))
+            else -> UsageStatsRepository.formatDuration(kotlin.math.abs(difference).toLong())
+        }
+        return "$label entries averaged $amount $direction in the more recent half of the recorded sample."
     }
 
     private fun comparePatternSource(records: List<DailyWellbeingRecord>): String {

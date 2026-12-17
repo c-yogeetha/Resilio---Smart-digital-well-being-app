@@ -36,6 +36,8 @@ Resilio is an offline-first Android application that helps a user understand dai
 - Shows rolling recent averages for screen time, self-reported sleep, stress and sleep quality.
 - Offers Daily, Weekly and Monthly chart ranges; monthly charts aggregate recorded days into up-to-five seven-day groups.
 - Analyses a rolling 30-calendar-day window, so irregular check-ins can still contribute without treating missing dates as zero.
+- Shows a month calendar across all saved local dates; selecting a day opens its screen-time provenance, sleep, sleep quality, stress, daily comparison and per-metric 30-day personal baseline.
+- Provides an early descriptive pattern summary from available sleep/stress entries even before enough matched days exist for a screen-time association.
 - Compares screen time against sleep and stress independently when at least four actual matched observations exist for the relevant measure.
 - Preserves pre-coverage-metadata screen-time history in charts and daily logs with an explicit unverified-coverage label; older values are excluded from verified averages and personal baselines.
 - Shows collection coverage, trends, personal-baseline comparisons and recommendations.
@@ -45,7 +47,7 @@ Resilio is an offline-first Android application that helps a user understand dai
 
 ### Ask Resilio (optional BYOK)
 - Adds a small mascot and chat entry point on Home and Insights.
-- Connects to an OpenAI-compatible Chat Completions provider configured by the user (HTTPS endpoint, model and API key).
+- Defaults to OpenRouter’s free-model router (`https://openrouter.ai/api/v1`, `openrouter/free`) and includes a Groq free-plan preset (`https://api.groq.com/openai/v1`, `openai/gpt-oss-20b`). Both use the existing OpenAI-compatible Chat Completions client.
 - Encrypts the API key at rest using AES-GCM with an Android Keystore-backed key; the raw key is not stored in preferences or source code.
 - Requests explicit consent before sending the user's question and a 30-day aggregate snapshot of screen-time totals and self-reported sleep/stress to the chosen provider.
 - Does not send app names, package labels or raw per-app usage. The provider receives the question and permitted summary directly from the phone; Resilio does not operate a chatbot backend.
@@ -89,6 +91,7 @@ Key files:
 | `ui/screens/DashboardScreen.kt` | Main navigation, Home state, data refresh and screen wiring |
 | `ui/screens/LateNightUsageScreen.kt` | Late-night app review UI |
 | `ui/screens/InsightScreens.kt` | Insights, baseline presentation, practices and task UI |
+| `ui/screens/WellbeingCalendar.kt` | Month calendar, selected-day log, daily comparison and prior-30-day personal baseline |
 | `ui/components/FocusSessionCard.kt` | Focus-session UI components |
 | `ui/components/DashboardBento.kt` | Home screen's responsive bento-style metric layout |
 | `ui/components/ExpressiveComponents.kt` | Accessible screen-time bar chart, Material 3 range selector, checkbox/swipe actions, schedule badge, undo fuse and animated counters |
@@ -198,7 +201,7 @@ The advisor can use screen time, self-reported sleep/stress, phone-use purpose, 
 
 ### Optional generative assistant: Ask Resilio
 
-Ask Resilio is a separate user-configured OpenAI-compatible Chat Completions client. It is not a model trained by the project and it does not replace the local expert system. The app creates a date-bounded 30-day summary from its actual saved records and sends that summary plus the user's question directly to the configured provider after explicit consent. App labels, package names and raw per-app usage are excluded. The provider URL must use HTTPS; the API key is encrypted at rest using Android Keystore-backed AES-GCM and can be removed from Ask Resilio settings. The endpoint and model are configurable. A provider API key, network connectivity and provider availability are required. No Resilio-owned chatbot backend is included.
+Ask Resilio is a separate user-configured OpenAI-compatible Chat Completions client. It is not a model trained by the project and it does not replace the local expert system. The app creates a date-bounded 30-day summary from its actual saved records and sends that summary plus the user's question directly to the configured provider after explicit consent. App labels, package names and raw per-app usage are excluded. The provider URL must use HTTPS; the API key is encrypted at rest using Android Keystore-backed AES-GCM and can be removed from Ask Resilio settings. The endpoint and model are configurable. The default is OpenRouter’s free-model router (`openrouter/free`); Groq is available as a free-plan preset (`openai/gpt-oss-20b`). Free usage is rate-limited and may be unavailable at times. A provider API key, network connectivity and provider availability are required. No Resilio-owned chatbot backend is included.
 
 The assistant is instructed to distinguish verified totals, partial lower bounds, unverified historical totals and self-reported entries; it must not invent missing values or claim causation. Responses are generated by the selected external provider and remain subject to that provider's terms and data handling.
 

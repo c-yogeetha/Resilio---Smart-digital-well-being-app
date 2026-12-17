@@ -242,7 +242,7 @@ fun HabitsScreenLightPreview() {
 @Composable
 fun InsightsScreenDarkPreview() {
     ResilioTheme(darkTheme = true) {
-        InsightsScreen(insightPreview, insightPreviewBaseline, insightPreviewCoverage, insightPreviewAdvisor)
+        InsightsScreen(insightPreview, insightPreviewBaseline, insightPreviewCoverage, insightPreviewAdvisor, insightPreviewRecords)
     }
 }
 
@@ -251,7 +251,7 @@ fun InsightsScreenDarkPreview() {
 @Composable
 fun InsightsScreenLightPreview() {
     ResilioTheme(darkTheme = false) {
-        InsightsScreen(insightPreview, insightPreviewBaseline, insightPreviewCoverage, insightPreviewAdvisor)
+        InsightsScreen(insightPreview, insightPreviewBaseline, insightPreviewCoverage, insightPreviewAdvisor, insightPreviewRecords)
     }
 }
 

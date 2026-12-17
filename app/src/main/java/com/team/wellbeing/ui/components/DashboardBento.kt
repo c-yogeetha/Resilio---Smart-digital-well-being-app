@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -77,7 +79,7 @@ fun DashboardBento(
             shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF49316B))
         ) {
-            Box(Modifier.fillMaxWidth().height(190.dp)) {
+            Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 204.dp)) {
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                     drawCircle(
                         color = Color.White.copy(alpha = 0.075f),
@@ -91,7 +93,7 @@ fun DashboardBento(
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx())
                     )
                 }
-                Column(Modifier.fillMaxSize().padding(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(color = Color.White.copy(alpha = 0.13f), shape = RoundedCornerShape(13.dp)) {
                             Icon(Icons.Outlined.Schedule, contentDescription = null, tint = Color.White, modifier = Modifier.padding(9.dp).size(19.dp))
@@ -101,7 +103,7 @@ fun DashboardBento(
                         Spacer(Modifier.weight(1f))
                         Text("TODAY", color = Color.White.copy(alpha = 0.78f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(16.dp))
                     AnimatedContent(
                         targetState = screenTime,
                         transitionSpec = {
@@ -110,17 +112,17 @@ fun DashboardBento(
                         },
                         label = "screen-time-value"
                     ) { value ->
-                        Text(value, color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp, maxLines = 1)
+                        Text(value, modifier = Modifier.fillMaxWidth(), color = Color.White, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(screenTimeDetail, color = Color.White.copy(alpha = 0.76f), fontSize = 12.sp)
-                    Spacer(Modifier.weight(1f))
+                    Text(screenTimeDetail, color = Color.White.copy(alpha = 0.76f), fontSize = 12.sp, maxLines = 2, lineHeight = 16.sp)
+                    Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(7.dp).background(Color(0xFFC8F2D0), CircleShape))
                         Spacer(Modifier.size(7.dp))
                         Text(
                             if (hasUsageAccess) "$appsUsed apps included in today's total" else "Connect Usage Access to see your total",
-                            color = Color.White.copy(alpha = 0.90f), fontSize = 10.sp, fontWeight = FontWeight.Medium
+                            color = Color.White.copy(alpha = 0.90f), fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 2, lineHeight = 13.sp
                         )
                     }
                 }

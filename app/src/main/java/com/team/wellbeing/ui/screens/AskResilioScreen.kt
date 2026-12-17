@@ -184,7 +184,7 @@ internal fun AskResilioDialog(
                     ) {
                         Text("Connect your AI provider", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text(
-                            "Use an OpenAI-compatible Chat Completions provider. The endpoint and model are editable; your API key is encrypted with Android Keystore on this device.",
+                            "Use a free OpenAI-compatible provider such as OpenRouter or Groq. The endpoint and model are editable; your API key is encrypted with Android Keystore on this device.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp
                         )
                         OutlinedTextField(
@@ -192,7 +192,7 @@ internal fun AskResilioDialog(
                             onValueChange = { baseUrl = it },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Provider base URL") },
-                            placeholder = { Text("https://api.openai.com/v1") },
+                            placeholder = { Text("https://openrouter.ai/api/v1") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                         )
@@ -201,8 +201,31 @@ internal fun AskResilioDialog(
                             onValueChange = { model = it },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Model") },
-                            placeholder = { Text("gpt-4o-mini") },
+                            placeholder = { Text("openrouter/free") },
                             singleLine = true
+                        )
+                        Text("FREE PROVIDER PRESETS", color = MaterialTheme.colorScheme.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            AssistChip(
+                                onClick = {
+                                    baseUrl = "https://openrouter.ai/api/v1"
+                                    model = "openrouter/free"
+                                },
+                                label = { Text("OpenRouter · Free", fontSize = 10.sp) }
+                            )
+                            AssistChip(
+                                onClick = {
+                                    baseUrl = "https://api.groq.com/openai/v1"
+                                    model = "openai/gpt-oss-20b"
+                                },
+                                label = { Text("Groq · Free", fontSize = 10.sp) }
+                            )
+                        }
+                        Text(
+                            "OpenRouter routes to an available free model. Groq's free plan has published per-model request/token limits. Free access is rate-limited and provider quotas can change; an API key is still required.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp
                         )
                         OutlinedTextField(
                             value = apiKey,
@@ -214,7 +237,7 @@ internal fun AskResilioDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                         )
                         Text(
-                            "Requests go directly from this phone to your configured provider over HTTPS. Provider usage may incur charges under your provider plan. Resilio does not operate a chatbot server and cannot recover a lost API key. Do not use an endpoint you do not trust.",
+                            "Requests go directly from this phone to your configured provider over HTTPS. Free plans have rate limits and availability restrictions; provider quotas can change. Resilio does not operate a chatbot server and cannot recover a lost API key. Do not use an endpoint you do not trust.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 15.sp
                         )
                         if (settings.dataSharingAllowed) {
@@ -325,7 +348,7 @@ internal fun AskResilioDialog(
             title = { Text("Share a Resilio data summary?") },
             text = {
                 Text(
-                    "To answer, Ask Resilio sends your question and a 30-day summary of screen-time totals plus self-reported sleep and stress to the provider you configured. App names and package labels are excluded. This leaves the device, is subject to the provider's privacy policy, and may incur provider usage charges. You can turn consent off in settings.",
+                    "To answer, Ask Resilio sends your question and a 30-day summary of screen-time totals plus self-reported sleep and stress to the provider you configured. App names and package labels are excluded. This leaves the device and is subject to the provider's privacy policy. Free models have quotas; choosing a paid model may incur charges. You can turn consent off in settings.",
                     fontSize = 13.sp, lineHeight = 19.sp
                 )
             },

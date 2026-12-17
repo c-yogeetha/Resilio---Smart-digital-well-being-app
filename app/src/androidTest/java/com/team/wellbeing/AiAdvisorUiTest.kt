@@ -53,7 +53,8 @@ class AiAdvisorUiTest {
                     insights = WellbeingInsights.empty(),
                     baseline = baseline,
                     usageCoverage = null,
-                    aiAdvisor = aiAdvisor
+                    aiAdvisor = aiAdvisor,
+                    allRecords = emptyList()
                 )
             }
         }
@@ -93,7 +94,8 @@ class AiAdvisorUiTest {
                     insights = insights,
                     baseline = baseline,
                     usageCoverage = null,
-                    aiAdvisor = WellbeingAdvisor.evaluate(records.first())
+                    aiAdvisor = WellbeingAdvisor.evaluate(records.first()),
+                    allRecords = records
                 )
             }
         }
