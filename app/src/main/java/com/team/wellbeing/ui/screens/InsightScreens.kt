@@ -244,7 +244,7 @@ private fun DailyLogCard(record: com.team.wellbeing.data.DailyWellbeingRecord) {
             val screenTimeLabel = record.screenTimeMillis?.let { UsageStatsRepository.formatDuration(it) } ?: "not recorded"
             val usageStatusLabel = when (record.usageObservationStatus) {
                 com.team.wellbeing.data.UsageObservationStatus.PARTIAL -> " · incomplete lower bound"
-                com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED -> " · unverified"
+                com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED, null -> " · historical; coverage unverified"
                 else -> ""
             }
             Text(
@@ -390,38 +390,55 @@ private fun WeeklyScreenTimeChart(
 ) {
     val days = records.filter { it.screenTimeMillis != null }.sortedBy { it.dateKey }
     val completeDays = days.filter { it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.COMPLETE }
+    val legacyDays = days.filter { it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED }
+    fun marker(status: com.team.wellbeing.data.UsageObservationStatus?): String = when (status) {
+        com.team.wellbeing.data.UsageObservationStatus.COMPLETE -> ""
+        com.team.wellbeing.data.UsageObservationStatus.PARTIAL -> "†"
+        else -> "*"
+    }
     val points = when (rangeIndex) {
         0 -> days.takeLast(1).map {
-            val suffix = if (it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL) "†" else ""
-            ScreenTimeBarDatum("Latest$suffix", it.screenTimeMillis ?: 0L)
+            ScreenTimeBarDatum("Latest${marker(it.usageObservationStatus)}", it.screenTimeMillis ?: 0L)
         }
         2 -> days.takeLast(30).chunked(7).mapNotNull { group ->
             val completeGroup = group.filter {
                 it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.COMPLETE
             }
-            if (completeGroup.isEmpty()) {
+            val legacyGroup = group.filter {
+                it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.LEGACY_UNVERIFIED
+            }
+            val chartGroup = completeGroup.ifEmpty { legacyGroup }
+            if (chartGroup.isEmpty()) {
                 null
             } else {
-                val suffix = if (group.any {
-                    it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL
-                }) "†" else ""
+                val suffix = if (completeGroup.isNotEmpty()) "" else "*"
                 ScreenTimeBarDatum(
                     "${group.first().dateKey.takeLast(2)}–${group.last().dateKey.takeLast(2)}$suffix",
-                    completeGroup.mapNotNull { it.screenTimeMillis }.average().toLong()
+                    chartGroup.mapNotNull { it.screenTimeMillis }.average().toLong()
                 )
             }
         }
         else -> days.takeLast(7).map {
-            val suffix = if (it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL) "†" else ""
-            ScreenTimeBarDatum("${formatChartDay(it.dateKey)}$suffix", it.screenTimeMillis ?: 0L)
+            ScreenTimeBarDatum("${formatChartDay(it.dateKey)}${marker(it.usageObservationStatus)}", it.screenTimeMillis ?: 0L)
         }
     }
     val summary = when (rangeIndex) {
         0 -> days.lastOrNull()?.screenTimeMillis?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
         2 -> completeDays.takeLast(30).mapNotNull { it.screenTimeMillis }.takeIf { it.isNotEmpty() }
-            ?.average()?.toLong()?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
+            ?.average()?.toLong()?.let { UsageStatsRepository.formatDuration(it) }
+            ?: legacyDays.takeLast(30).mapNotNull { it.screenTimeMillis }.takeIf { it.isNotEmpty() }
+                ?.average()?.toLong()?.let { "~${UsageStatsRepository.formatDuration(it)}" }
+            ?: "—"
         else -> completeDays.takeLast(7).mapNotNull { it.screenTimeMillis }.takeIf { it.isNotEmpty() }
             ?.average()?.toLong()?.let { UsageStatsRepository.formatDuration(it) } ?: "—"
+    }
+    val latestStatus = days.lastOrNull()?.usageObservationStatus
+    val summaryLabel = when {
+        rangeIndex == 0 && latestStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL -> "incomplete lower bound"
+        rangeIndex == 0 && latestStatus != com.team.wellbeing.data.UsageObservationStatus.COMPLETE -> "historical · coverage unverified"
+        rangeIndex == 0 -> "verified daily total"
+        legacyDays.isNotEmpty() && completeDays.isEmpty() -> "~ historical average · unverified"
+        else -> "complete-day average"
     }
     val rangeDescription = when (rangeIndex) {
         0 -> "Most recent recorded day"
@@ -439,11 +456,7 @@ private fun WeeklyScreenTimeChart(
                 }
                 Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
                     Text(summary, color = ResilioWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text(
-                        if (rangeIndex == 0) "latest recorded" else "complete-day average",
-                        color = ResilioMuted,
-                        fontSize = 8.sp
-                    )
+                    Text(summaryLabel, color = ResilioMuted, fontSize = 8.sp)
                 }
             }
             Spacer(Modifier.height(17.dp))
@@ -452,12 +465,12 @@ private fun WeeklyScreenTimeChart(
             } else {
                 ScreenTimeBarChart(points, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    "† marks an incomplete lower bound. It remains visible for context but is excluded from averages and pattern comparisons. Missing dates are not treated as zero.",
-                    color = ResilioMuted,
-                    fontSize = 9.sp,
-                    lineHeight = 14.sp
-                )
+                if (days.any { it.usageObservationStatus == com.team.wellbeing.data.UsageObservationStatus.PARTIAL }) {
+                    Text("† Incomplete lower bound.", color = ResilioMuted, fontSize = 9.sp)
+                }
+                if (legacyDays.isNotEmpty()) {
+                    Text("* Saved by an earlier Resilio version; collection coverage was not recorded. Shown for context, excluded from verified averages.", color = ResilioMuted, fontSize = 9.sp, lineHeight = 13.sp)
+                }
             }
         }
     }

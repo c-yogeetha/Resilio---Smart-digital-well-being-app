@@ -50,6 +50,8 @@ The local, explainable wellbeing advisor remains the deterministic rule-based en
 
 - Sparse history spanning a 30-day calendar window.
 - Explicit window excludes older observations.
+- Migrated legacy screen-time rows remain visible, do not enter verified averages, and can support a separate exploratory pattern check when enough matched check-ins exist.
+- Sleep pattern comparisons remain available even when stress check-ins are absent, and vice versa.
 - Launcher/System UI/own app/non-launchable filtering.
 - Updated Insights screenshot references for light and dark themes.
 
@@ -65,7 +67,7 @@ Run from the repository root with JDK 17 and the Android SDK configured:
 
 On the current InstaBox checkout, the following completed successfully:
 
-- 104 unit tests: 0 failures, 0 errors.
+- 105 unit tests: 0 failures, 0 errors.
 - `lintDebug`: success.
 - `assembleDebug`: success.
 - `assembleDebugAndroidTest`: success (instrumentation APK compiled; this is not the same as executing tests on a physical phone/emulator).
@@ -172,4 +174,4 @@ Plan A's synthetic stress model is unrelated to this requirement and must not be
 
 ## 8. Definition of done for this handoff
 
-The current branch covers the initial sparse-history analysis, visible baseline, Home pending-review affordance, and Late Night attribution filter, with tests/build/lint/screenshot verification as stated in section 4. The next agent must still complete real-device validation, review-preserving Late Night recollection, full Insights provenance/empty-state coverage, optional Health Connect, the Ask Resilio mascot/chatbot and its key architecture, and the broader screen-by-screen UI pass. No chatbot backend, API key flow, Health Connect integration, model retraining, or physical-device certification is claimed as done here.
+The current branch covers sparse-history analysis, visible baseline, preservation/display of migrated legacy screen-time rows with a separate exploratory pattern check, Home pending-review affordance, and Late Night attribution filter, with tests/build/lint/screenshot verification as stated in section 4. The next agent must still complete real-device validation, review-preserving Late Night recollection, full Insights provenance/empty-state coverage, optional Health Connect, the Ask Resilio mascot/chatbot and its key architecture, and the broader screen-by-screen UI pass. No chatbot backend, API key flow, Health Connect integration, model retraining, or physical-device certification is claimed as done here.

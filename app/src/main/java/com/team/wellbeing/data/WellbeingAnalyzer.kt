@@ -20,19 +20,14 @@ object WellbeingAnalyzer {
 
         // Use a calendar window, not the latest N rows. Sparse histories therefore
         // retain older valid observations without pretending missing dates existed.
+        // Preserve migrated values for charts and daily logs. Their provenance is
+        // explicit below; they are not silently erased from a returning user's UI.
         val chartRecords = ordered
             .filter { record ->
                 val date = LocalDate.parse(record.dateKey)
                 startDate == null || (date >= startDate && date <= endDate)
             }
             .take(CHART_HISTORY_DAYS)
-            .map { record ->
-                if (
-                    record.screenTimeMillis != null &&
-                    record.usageObservationStatus != UsageObservationStatus.COMPLETE &&
-                    record.usageObservationStatus != UsageObservationStatus.PARTIAL
-                ) record.copy(screenTimeMillis = null) else record
-            }
 
         val screenRecords = chartRecords.filter {
             it.screenTimeMillis != null && it.usageObservationStatus == UsageObservationStatus.COMPLETE
@@ -79,35 +74,50 @@ object WellbeingAnalyzer {
     }
 
     private fun comparePatterns(records: List<DailyWellbeingRecord>): String {
-        // Pair each outcome with screen time independently. A missing stress value
-        // must not discard an otherwise valid sleep observation, and vice versa.
+        // Pair each outcome independently. An absent stress report must not discard
+        // a valid sleep report, and vice versa.
+        val verifiedRecords = records.filter {
+            it.usageObservationStatus == UsageObservationStatus.COMPLETE
+        }
+        val historicalRecords = records.filter {
+            it.screenTimeMillis != null &&
+                it.usageObservationStatus == UsageObservationStatus.LEGACY_UNVERIFIED
+        }
+
+        val verified = comparePatternSource(verifiedRecords)
+        val historical = if (historicalRecords.isNotEmpty()) {
+            " Earlier Resilio records contain ${historicalRecords.size} saved screen-time days, but their collection coverage was not recorded. " +
+                "Exploratory historical check (not used in verified averages or baselines): " +
+                comparePatternSource(historicalRecords)
+        } else ""
+
+        return "30-day pattern check. $verified$historical These are descriptive associations in your recorded entries, not evidence that screen time caused a change in sleep or stress."
+    }
+
+    private fun comparePatternSource(records: List<DailyWellbeingRecord>): String {
         val stressPairs = records.mapNotNull { record ->
-            val screen = record.screenTimeMillis
-                ?.takeIf { record.usageObservationStatus == UsageObservationStatus.COMPLETE }
-                ?: return@mapNotNull null
+            val screen = record.screenTimeMillis ?: return@mapNotNull null
             val stress = record.stressLevel?.takeIf { it in 1..10 } ?: return@mapNotNull null
             screen to stress.toDouble()
         }
         val sleepPairs = records.mapNotNull { record ->
-            val screen = record.screenTimeMillis
-                ?.takeIf { record.usageObservationStatus == UsageObservationStatus.COMPLETE }
-                ?: return@mapNotNull null
+            val screen = record.screenTimeMillis ?: return@mapNotNull null
             val sleep = record.sleepMinutes?.takeIf { it in 0..720 } ?: return@mapNotNull null
             screen to sleep.toDouble()
         }
 
         val stressResult = comparePair(
-            label = "self-reported stress ratings",
+            label = "Stress",
             pairs = stressPairs,
             minimumDifference = 0.8
         ) { value -> "%.1f points".format(java.util.Locale.getDefault(), value) }
         val sleepResult = comparePair(
-            label = "self-reported sleep duration",
+            label = "Sleep",
             pairs = sleepPairs,
             minimumDifference = 45.0
         ) { value -> "${value.roundToInt()} minutes" }
 
-        return "30-day pattern check. $stressResult $sleepResult These are descriptive associations in your recorded entries, not evidence that screen time caused a change in sleep or stress."
+        return "$stressResult $sleepResult"
     }
 
     private fun comparePair(

@@ -35,7 +35,7 @@ class WellbeingAnalyzerTest {
             )
         )
 
-        assertTrue(result.patternSummary.contains("stress ratings"))
+        assertTrue(result.patternSummary.contains("Stress:"))
         assertTrue(result.patternSummary.contains("not evidence"))
         assertEquals(4, result.matchedDays)
     }
@@ -118,7 +118,7 @@ class WellbeingAnalyzerTest {
         assertEquals(5, result.screenTimeDays)
         assertEquals(4, result.matchedDays)
         assertTrue(result.patternSummary.contains("across 4 matched days"))
-        assertTrue(result.patternSummary.contains("stress ratings"))
+        assertTrue(result.patternSummary.contains("Stress:"))
         assertEquals(5, result.records.size)
     }
 
@@ -137,8 +137,8 @@ class WellbeingAnalyzerTest {
         )
 
         assertEquals(0, result.matchedDays)
-        assertTrue(result.patternSummary.contains("self-reported stress ratings: 0 matched days"))
-        assertTrue(result.patternSummary.contains("self-reported sleep duration: across 4 matched days"))
+        assertTrue(result.patternSummary.contains("Stress: 0 matched days"))
+        assertTrue(result.patternSummary.contains("Sleep: across 4 matched days"))
     }
 
     @Test
@@ -178,7 +178,31 @@ class WellbeingAnalyzerTest {
     }
 
     @Test
-    fun legacyUnverifiedScreenTimeIsNotIncludedInInsightsOrRecentLogs() {
+    fun findsExploratoryHistoricalPatternFromPreviouslySavedLegacyRows() {
+        val history = listOf(
+            record("2026-12-02", 7, 9, 360),
+            record("2026-11-24", 6, 8, 390),
+            record("2026-11-15", 2, 4, 480),
+            record("2026-11-07", 1, 3, 450)
+        ).map { it.copy(usageObservationStatus = UsageObservationStatus.LEGACY_UNVERIFIED) }
+
+        val result = WellbeingAnalyzer.analyze(
+            history,
+            referenceDate = java.time.LocalDate.parse("2026-12-02")
+        )
+
+        assertEquals(0, result.screenTimeDays)
+        assertEquals(0, result.matchedDays)
+        assertEquals(null, result.averageScreenTimeMillis)
+        assertEquals(4, result.records.count { it.screenTimeMillis != null })
+        assertTrue(result.patternSummary.contains("Exploratory historical check"))
+        assertTrue(result.patternSummary.contains("Stress: across 4 matched days"))
+        assertTrue(result.patternSummary.contains("Sleep: across 4 matched days"))
+        assertTrue(result.patternSummary.contains("coverage was not recorded"))
+    }
+
+    @Test
+    fun legacyUnverifiedScreenTimeRemainsVisibleButIsExcludedFromVerifiedAverages() {
         val result = WellbeingAnalyzer.analyze(
             listOf(
                 record("2026-11-29", 8, 6).copy(
@@ -192,8 +216,10 @@ class WellbeingAnalyzerTest {
 
         assertEquals(1, result.screenTimeDays)
         assertEquals(4L * 60L * 60L * 1000L, result.averageScreenTimeMillis)
-        assertEquals(null, result.records.first { it.dateKey == "2026-11-29" }.screenTimeMillis)
+        assertEquals(8L * 60L * 60L * 1000L, result.records.first { it.dateKey == "2026-11-29" }.screenTimeMillis)
         assertEquals(1, result.matchedDays)
+        assertTrue(result.patternSummary.contains("Exploratory historical check"))
+        assertTrue(result.patternSummary.contains("not used in verified averages or baselines"))
     }
 
     private fun record(
