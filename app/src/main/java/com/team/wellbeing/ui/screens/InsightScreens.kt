@@ -146,12 +146,14 @@ internal fun InsightsScreen(
                 Spacer(Modifier.height(10.dp))
                 Text("30-DAY PERSONAL ANALYSIS", color = ResilioLavender, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Spacer(Modifier.height(7.dp))
-                CoverageRow("Screen-time days", insights.screenTimeDays)
-                CoverageRow("Daily check-ins", insights.checkInDays)
-                CoverageRow("Matched days", insights.matchedDays)
+                CoverageRow("Verified screen-time days", insights.screenTimeDays)
+                CoverageRow("Check-in days", insights.checkInDays)
+                CoverageRow("Sleep entries", insights.sleepDays)
+                CoverageRow("Stress entries", insights.stressDays)
+                CoverageRow("Matched screen-time/stress days", insights.matchedDays)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "A matched day has a complete screen-time total and a self-reported stress rating. Resilio searches the full 30-day window, so entries do not need to be daily. Missing dates and missing values are skipped, never treated as zero.",
+                    "Sleep and stress counts are separate because you may report them on different days. Stress pattern checks require four complete screen-time/stress pairs; sleep comparisons use their own screen-time/sleep pairs. Missing dates and values are skipped, never treated as zero.",
                     color = ResilioMuted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
@@ -903,6 +905,7 @@ internal fun ProfileScreen(
     onDeleteClick: () -> Unit,
     lastBackgroundCollectionAt: Long?,
     onOpenAppSettings: () -> Unit,
+    onAskResilioSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -925,7 +928,7 @@ internal fun ProfileScreen(
                 PrivacyRow("Analysis", "Pattern comparisons and recommendations are calculated locally from saved records.")
                 PrivacyRow("Habits and tasks", "Daily practice completions, to-do items and focus-session details are stored locally.")
                 PrivacyRow("Late-night review", "App names, late-night durations and your activity/productivity answers are stored locally for your review and are not uploaded.")
-                PrivacyRow("Data sharing", "This version does not upload these records to a Resilio server.")
+                PrivacyRow("Data sharing", "Core records stay on this device. Ask Resilio sends only a user-approved 30-day aggregate summary and your question directly to the AI provider you configure. App names and package labels are excluded.")
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -939,7 +942,7 @@ internal fun ProfileScreen(
                     fontSize = 13.sp
                 )
                 Text(
-                    "Charts can show up to 30 days. Personal pattern summaries and advisor recommendations use the latest 14 days. CSV export includes your complete saved history.",
+                    "Insights analyse a rolling 30-calendar-day window. Earlier saved screen-time values remain visible with a coverage-unverified label and are not mixed into verified averages. CSV export includes your complete saved history.",
                     color = ResilioMuted,
                     fontSize = 11.sp,
                     lineHeight = 17.sp
@@ -967,6 +970,12 @@ internal fun ProfileScreen(
                     Text("Open app settings", color = ResilioWhite)
                 }
             }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("AI ASSISTANT", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onAskResilioSettingsClick, modifier = Modifier.fillMaxWidth()) {
+            Text("Configure Ask Resilio", color = ResilioWhite)
         }
         Spacer(Modifier.height(18.dp))
         Text("DATA CONTROLS", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)

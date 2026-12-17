@@ -16,6 +16,12 @@ This document distinguishes data collected on the phone from external research d
 
 Resilio does not require a backend server for these features. The app does not scrape a website to obtain the user's usage, sleep or stress information.
 
+### Optional Ask Resilio provider sharing
+
+Ask Resilio is disabled until the user configures an OpenAI-compatible provider and explicitly consents to sharing a request. For each question, the Android app constructs a 30-calendar-day summary from the saved daily records and sends that summary plus the user's prompt directly to the configured provider over HTTPS. The summary can contain daily aggregate screen-time totals (labelled verified, partial lower bound or historical/unverified), and self-reported sleep duration, sleep quality and stress. It includes date range, record counts and pattern-analysis text. It deliberately excludes app labels, package names, contacts and detailed per-app foreground records. No Resilio-operated chatbot backend is used.
+
+The provider API key is encrypted at rest with AES-GCM using an AES key stored in Android Keystore. The key is decrypted in the application process when making a provider request; BYOK does not make the credential inaccessible to a device owner or compromised device. The user can remove the saved key and revoke consent in Ask Resilio settings. The user-selected provider's own terms, privacy policy and data retention practices govern the transmitted prompt and summary.
+
 ## 2. External dataset used for the separate ML experiment
 
 **Dataset title:** *Sleep, Screen Time and Stress Analysis*  

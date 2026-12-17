@@ -45,9 +45,25 @@ For the public ML dataset, the preparation script found 15,000 rows and 13 sourc
 
 **Runtime path:** `WellbeingAdvisor.evaluate()` adapts local database records → `advise()` sanitizes input and derives facts → `forwardChain()` derives additional facts → `recommend()` checks constraints and selects an explanation-backed recommendation.
 
-This is symbolic, explainable AI. It is not a generative-AI model and does not diagnose a medical or mental-health condition.
+This is symbolic, explainable AI. It does not diagnose a medical or mental-health condition.
 
-### 2.2 Separate research workspace: supervised machine learning
+### 2.2 Optional generative assistant: Ask Resilio
+
+The Android app also contains an optional BYOK natural-language explanation interface. Its implementation is separate from the rule-based expert system:
+
+| Component | Implementation |
+|---|---|
+| Mascot and conversation UI | `app/src/main/java/com/team/wellbeing/ui/screens/AskResilioScreen.kt` |
+| Provider configuration and HTTPS request | `app/src/main/java/com/team/wellbeing/ai/ResilioChat.kt` |
+| Local, date-bounded context snapshot | `ResilioChatContextBuilder` in `ResilioChat.kt` |
+| API key at-rest protection | AES-GCM ciphertext in private preferences; AES key generated/stored using Android Keystore |
+| Data-sharing consent | Explicit per-device consent before a provider request; consent can be revoked |
+
+The user configures an OpenAI-compatible Chat Completions HTTPS endpoint, model and API key. The app sends the user's prompt and a limited 30-day daily aggregate of screen time, self-reported sleep and stress directly to that provider after consent. It excludes app labels, package names and raw per-app usage. There is no Resilio-owned chat backend and no model is trained by this project for the chatbot. The raw key is not persisted in plaintext, but it must be available in the app process to make a request; client-held BYOK credentials should not be described as inaccessible to a device owner or a compromised device. Provider terms and data handling apply.
+
+Ask Resilio is a natural-language interface, not the source of truth for the statistics or the recommendation rules. The local Kotlin rule-based advisor remains authoritative for its explanation trace and recommendations.
+
+### 2.3 Separate research workspace: supervised machine learning
 
 | ML concept | How it appears in the research code | Main implementation |
 |---|---|---|
@@ -67,7 +83,7 @@ This is symbolic, explainable AI. It is not a generative-AI model and does not d
 ## 3. Concepts not implemented (do not claim in a presentation)
 
 - No neural network or deep learning model.
-- No NLP, chatbot, generative AI or LLM inference in the Android app.
+- No model is trained by Resilio for the chatbot; Ask Resilio calls a user-configured external provider.
 - No clustering or reinforcement learning in the delivered runtime.
 - No causal inference: observed relationships are descriptive associations only.
 - No live cloud ML endpoint or server-side prediction service.
@@ -75,4 +91,4 @@ This is symbolic, explainable AI. It is not a generative-AI model and does not d
 
 ## 4. Suggested concise presentation explanation
 
-> Resilio applies IDA through on-device data acquisition, validation, structured SQLite storage, descriptive and comparative analysis, robust personal baselines, visualisation and CSV export. Its live AI component is an explainable rule-based expert system that represents observations as facts, uses forward chaining over IF–THEN rules, applies constraints and selects recommendations with an explanation trace. We also built a separate supervised Ridge Regression experiment and evaluated it with cross-validation and regression metrics, but that synthetic-data model is not integrated into the Android runtime.
+> Resilio applies IDA through on-device data acquisition, validation, SQLite storage, missing-data-aware analysis, personal baselines, visualisation and CSV export. Its local advisor is an explainable rule-based expert system using forward chaining, constraints and an evidence trace. It also offers an optional BYOK generative assistant that explains a consented aggregate snapshot through a user-configured external provider; this assistant does not replace the local rule engine. A separate synthetic-data Ridge Regression experiment is not integrated into Android runtime.

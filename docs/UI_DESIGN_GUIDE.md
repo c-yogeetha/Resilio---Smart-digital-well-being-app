@@ -49,10 +49,10 @@ The existing data-window policy is unchanged:
 
 - usage history can retain up to 30 completed days plus today's partial day;
 - the Insights chart uses the available records within that 30-day history;
-- averages, recommendations and personal-baseline comparisons continue to use their existing 14-day analysis policy;
+- the Insights analyzer, independent sleep/stress comparisons and personal baseline use a rolling 30-calendar-day window; per-metric baselines still require five valid observations;
 - Monthly groups available records into consecutive groups of up to seven and averages those records; it does not infer missing dates.
 
-The Kotlin on-device advisor remains a transparent rule-based expert system. The separate Plan A Ridge Regression research model is not connected to runtime inference.
+The Kotlin on-device advisor remains a transparent rule-based expert system. Ask Resilio is an optional user-configured BYOK assistant that explains an aggregate snapshot after consent; it does not replace the rule engine. The separate Plan A Ridge Regression research model is not connected to runtime inference.
 
 ## Theme and accessibility
 

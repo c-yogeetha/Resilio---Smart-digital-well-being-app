@@ -139,6 +139,8 @@ fun DashboardScreen(
     var lateNightWindowCollected by remember { mutableStateOf(false) }
     var lastBackgroundCollectionAt by remember { mutableStateOf<Long?>(null) }
     var showDeleteDataConfirmation by remember { mutableStateOf(false) }
+    var showAskResilio by remember { mutableStateOf(false) }
+    var openAskResilioSettings by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
 
     fun refreshDashboard(saveUsageSnapshot: Boolean = true) {
@@ -427,6 +429,17 @@ fun DashboardScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = {
+            if (selectedTab == 0 || selectedTab == 1) {
+                ExtendedFloatingActionButton(
+                    onClick = { showAskResilio = true },
+                    icon = { ResilioMascot(Modifier.size(28.dp)) },
+                    text = { Text("Ask Resilio", fontWeight = FontWeight.SemiBold) },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        },
         bottomBar = {
             val navItems = listOf(
                 Triple("Home", Icons.Outlined.Home, 0),
@@ -642,6 +655,10 @@ fun DashboardScreen(
                         data = Uri.fromParts("package", context.packageName, null)
                     }
                     context.startActivity(intent)
+                },
+                onAskResilioSettingsClick = {
+                    openAskResilioSettings = true
+                    showAskResilio = true
                 },
                 modifier = Modifier.padding(innerPadding)
             )
@@ -1041,6 +1058,17 @@ fun DashboardScreen(
                 ) {
                     Text("Cancel", color = ResilioMuted)
                 }
+            }
+        )
+    }
+
+    if (showAskResilio) {
+        AskResilioDialog(
+            records = insights.records,
+            openSettings = openAskResilioSettings,
+            onDismiss = {
+                showAskResilio = false
+                openAskResilioSettings = false
             }
         )
     }

@@ -94,7 +94,9 @@ data class WellbeingInsights(
     val checkInDays: Int,
     val matchedDays: Int,
     val patternSummary: String,
-    val recommendations: List<WellbeingRecommendation>
+    val recommendations: List<WellbeingRecommendation>,
+    val sleepDays: Int = 0,
+    val stressDays: Int = 0
 ) {
     companion object {
         fun empty() = WellbeingInsights(

@@ -117,6 +117,8 @@ class WellbeingAnalyzerTest {
 
         assertEquals(5, result.screenTimeDays)
         assertEquals(4, result.matchedDays)
+        assertEquals(4, result.sleepDays)
+        assertEquals(4, result.stressDays)
         assertTrue(result.patternSummary.contains("across 4 matched days"))
         assertTrue(result.patternSummary.contains("Stress:"))
         assertEquals(5, result.records.size)
@@ -137,6 +139,8 @@ class WellbeingAnalyzerTest {
         )
 
         assertEquals(0, result.matchedDays)
+        assertEquals(4, result.sleepDays)
+        assertEquals(0, result.stressDays)
         assertTrue(result.patternSummary.contains("Stress: 0 matched days"))
         assertTrue(result.patternSummary.contains("Sleep: across 4 matched days"))
     }

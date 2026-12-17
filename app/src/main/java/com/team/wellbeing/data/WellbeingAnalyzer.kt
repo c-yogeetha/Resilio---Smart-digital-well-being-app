@@ -69,7 +69,9 @@ object WellbeingAnalyzer {
                 averageScreenTimeMillis = averageScreenTime,
                 averageSleepMinutes = averageSleep,
                 averageStress = averageStress
-            )
+            ),
+            sleepDays = sleepRecords.size,
+            stressDays = stressRecords.size
         )
     }
 

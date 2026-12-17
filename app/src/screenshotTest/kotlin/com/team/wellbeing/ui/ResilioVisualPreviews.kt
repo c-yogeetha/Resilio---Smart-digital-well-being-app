@@ -77,7 +77,9 @@ private val insightPreview = WellbeingInsights(
     checkInDays = 7,
     matchedDays = 7,
     patternSummary = "Your higher screen-time days also include higher reported stress in this sample. This is a personal association, not evidence that one caused the other.",
-    recommendations = listOf(WellbeingRecommendation("Take a short reset", "A short pause can create space between sessions.", "Try a five-minute phone-free break."))
+    recommendations = listOf(WellbeingRecommendation("Take a short reset", "A short pause can create space between sessions.", "Try a five-minute phone-free break.")),
+    sleepDays = 7,
+    stressDays = 7
 )
 private val insightPreviewBaseline = PersonalBaselineEngine.analyze(
     historicalObservations = insightPreviewRecords.dropLast(1).map { record ->

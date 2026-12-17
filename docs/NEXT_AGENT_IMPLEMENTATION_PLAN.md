@@ -67,7 +67,7 @@ Run from the repository root with JDK 17 and the Android SDK configured:
 
 On the current InstaBox checkout, the following completed successfully:
 
-- 105 unit tests: 0 failures, 0 errors.
+- 107 unit tests: 0 failures, 0 errors.
 - `lintDebug`: success.
 - `assembleDebug`: success.
 - `assembleDebugAndroidTest`: success (instrumentation APK compiled; this is not the same as executing tests on a physical phone/emulator).
@@ -103,7 +103,7 @@ Acceptance: no unsolicited navigation; Home shows a clear pending count; a tap o
 
 1. Confirm the 30-day calendar query returns the intended date range from SQLite and that the current date is supplied explicitly.
 2. Inspect the chart aggregation separately from averages and matched-day analysis. A chart may display a partial lower bound, but averages/patterns must use only verified complete totals.
-3. Keep independent counts for complete screen-time days, check-in days, sleep observations, stress observations, and matched days. If needed, add explicit sleep/stress counts instead of relying on a combined `checkInDays` label.
+3. Keep independent counts for verified screen-time days, check-in days, sleep entries, stress entries and matched screen-time/stress days. These separate sleep/stress counts are now implemented in `WellbeingInsights` and the Insights coverage card.
 4. Distinguish source/provenance in UI: Android-observed screen time; user-reported sleep/stress; Health Connect measured/imported values; model-estimated values (not currently implemented); unavailable.
 5. Show an actionable empty state that identifies the missing permission/history/number of valid observations. Never substitute a synthetic/demo value in the user's actual dashboard.
 6. Add edge-case tests for duplicate date rows, partial totals, no Usage Access, old unverified rows, irregular check-ins, independent null fields and out-of-range values.
@@ -120,29 +120,24 @@ Acceptance: a person with irregular entries can still get a comparison once the 
 
 Acceptance: permission denial or missing Health Connect records yields “not available”, not a fabricated estimate; manual entry continues to work.
 
-### P2-E. Ask Resilio chatbot + small mascot
+### P2-E. Ask Resilio chatbot + small mascot — implemented, verify on phone
 
-The user wants a small, friendly mascot as the entry point and a chatbot configured with their chosen AI provider/key. This feature is **not implemented on this branch yet**.
+The current branch now implements the first end-to-end BYOK chat flow:
 
-Recommended interaction:
+- `app/src/main/java/com/team/wellbeing/ui/screens/AskResilioScreen.kt` adds a small mascot, Home/Insights entry point, conversation dialog, prompt chips, provider settings, loading/error states and a consent dialog.
+- `app/src/main/java/com/team/wellbeing/ai/ResilioChat.kt` implements OpenAI-compatible Chat Completions configuration/client, a 30-day local aggregate context builder, and Android Keystore-backed API-key storage.
+- `AndroidManifest.xml` declares INTERNET permission. No Resilio backend is created.
+- The user configures an HTTPS-compatible provider base URL, model and API key. Defaults are OpenAI's compatible endpoint and `gpt-6-luna`; a user key and network/provider availability are required for replies. GPT-6 Luna is listed by OpenAI as supporting the Chat Completions endpoint. Other providers must implement the compatible `/chat/completions` request/response shape.
+- API keys are encrypted as AES-GCM ciphertext in private preferences using an AES key generated/stored by Android Keystore. The user can remove the key; removal also revokes data-sharing consent. The complete Ask Resilio preference file is excluded from cloud backup and device transfer because the Keystore key is non-exportable; restoring a device requires the user to reconfigure the provider and consent again. The key is decrypted in the app process when making requests, so do not claim it is inaccessible to the device owner or a compromised device.
+- Before first transmission, the user must consent to sending the question plus a 30-day date-bounded summary of daily aggregate screen time, self-reported sleep/quality/stress, counts, source/coverage descriptions and the existing pattern summary. App labels, package names, contacts and detailed per-app data are excluded. Requests go directly from the phone to the user's configured provider over HTTPS. Provider privacy/retention terms apply. Consent can be turned off.
+- The assistant is instructed to distinguish verified totals, partial lower bounds, unverified historical values and user-reported fields; it must not invent missing data, claim causation or diagnose. The existing deterministic Kotlin rule-based advisor remains separate and authoritative for its recommendations.
+- The conversation is in memory only; core app functionality stays available offline. Chat replies require a configured API key and network.
 
-- Add a compact Ask Resilio mascot entry point on Home and Insights, with a clearly labelled conversation screen/sheet.
-- Provide suggested questions: today's screen time; most-used apps (only when app-level attribution is available and consented); this week's totals/trend; what changed from the previous period; what recorded observations show about screen time and self-reported sleep/stress; and why the existing rule-based advisor made a recommendation.
-- Do not ask an LLM to calculate statistics from raw text. Android must construct a typed, date-bounded summary from the same repository/database functions used by Insights and attach the summary plus coverage/provenance to each request.
-- The model may explain the supplied summary in natural language. It must say when values are unavailable or partial; it must not invent a value, infer an unreported sleep/stress entry, or claim causality.
-- Keep the existing Kotlin rule-based advisor as the authoritative source of recommendations and explanation trace. The chatbot can explain its existing output, not silently replace it.
-- Include consent before transmitting wellbeing data off-device; default to minimal aggregated data and no app-level package names unless the user's question requires them. Provide an offline fallback to local Insights/advisor.
-- Include loading, empty, rate-limit, network, invalid-key, provider error and retry states; never crash or block the rest of the app when the service is unavailable.
+Tests added: `ResilioChatContextBuilderTest` verifies date bounds, source labels, missing values and aggregate-only disclosure; `ExampleInstrumentedTest.askResilioApiKeyIsEncryptedAtRestAndCanBeRemoved` verifies ciphertext storage and explicit key removal on an Android device/emulator. The instrumentation test has been compiled into the test APK; GitHub's emulator job / physical-device runtime result must still be checked before claiming it executed.
 
-**Credential and backend decision:** do not hardcode an API key in Kotlin, resources, BuildConfig, APK, source control or this document. The preferred production design is an authenticated backend proxy with the provider key held only in a protected server-side secret/environment variable. If the product insists on true bring-your-own-key, that is a separate threat-model decision: clearly disclose that requests go directly to the chosen provider, store the key only in an Android Keystore-backed encrypted store, allow immediate removal/rotation, never log it, and do not claim that a client-held key is secret from a device owner/rooted device. Do not ship both approaches ambiguously. The user should only have to enter a provider key after the chosen provider/model and key-handling architecture are decided.
+Still verify on a real phone: enter a user-owned provider key, test a successful request and invalid key/model/network errors, revoke consent, remove the key, inspect no logs contain the key, verify Android Keystore behavior across app relaunch, and confirm a provider request is not sent before consent. Check provider-specific endpoint/model compatibility. Never put the user's actual key into source control, logs, PR comments or this document.
 
-Suggested separation:
-
-- Android: `AskResilioScreen` / Compose mascot component, consent + settings UI, typed request/response DTOs, repository interface, local summary builder, offline fallback.
-- Backend (if proxy chosen): authenticated endpoint, strict request schema, per-user rate limit, maximum payload size, provider adapter, secret from environment/secret manager, timeout, error mapping, no request-body/key logging.
-- Tests: deterministic fake provider, missing/partial data prompts, key missing/invalid, consent denied, network failure, rate limits, malformed output, prompt injection in user-controlled app labels, and confirmation that requests contain only the required aggregates.
-
-Acceptance: each sample question is answered from an actual typed summary; source date/range and observation count are included; missing fields are called out; no key appears in APK/repo/logs; the app remains usable offline.
+Security boundary: BYOK stores a client-side credential. Keystore protects it at rest but not from a rooted/compromised device or code running with the app's privileges. If product requirements later need central key custody, multiple providers with incompatible APIs, server-side moderation/rate limits, or stronger credential separation, design a separately reviewed backend proxy and secret-management system; it is not included in this branch.
 
 ### P2-F. Screen-by-screen UI pass
 
@@ -174,4 +169,4 @@ Plan A's synthetic stress model is unrelated to this requirement and must not be
 
 ## 8. Definition of done for this handoff
 
-The current branch covers sparse-history analysis, visible baseline, preservation/display of migrated legacy screen-time rows with a separate exploratory pattern check, Home pending-review affordance, and Late Night attribution filter, with tests/build/lint/screenshot verification as stated in section 4. The next agent must still complete real-device validation, review-preserving Late Night recollection, full Insights provenance/empty-state coverage, optional Health Connect, the Ask Resilio mascot/chatbot and its key architecture, and the broader screen-by-screen UI pass. No chatbot backend, API key flow, Health Connect integration, model retraining, or physical-device certification is claimed as done here.
+The current branch covers sparse-history analysis, visible baseline, preservation/display of migrated legacy screen-time rows with a separate exploratory pattern check, Home pending-review affordance, Late Night attribution filter, and an optional BYOK Ask Resilio mascot/chat flow, with tests/build/lint/screenshot verification as stated in section 4. The next agent must still complete real-device validation, full Insights provenance/empty-state coverage, optional Health Connect, provider runtime testing and the broader screen-by-screen UI pass. No Resilio chatbot backend, model retraining, Health Connect integration or physical-device certification is claimed as done here.
