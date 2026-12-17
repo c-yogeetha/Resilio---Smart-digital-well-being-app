@@ -83,7 +83,8 @@ internal fun AskResilioDialog(
     var settings by remember { mutableStateOf(ResilioChatSettingsStore.load(context)) }
     var baseUrl by remember { mutableStateOf(settings.baseUrl) }
     var model by remember { mutableStateOf(settings.model) }
-    var apiKey by remember { mutableStateOf(ResilioChatSettingsStore.loadApiKey(context)) }
+    // Do not keep the saved credential in Compose state; decrypt it only for a request.
+    var apiKey by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(openSettings || !settings.hasApiKey) }
     var showConsent by remember { mutableStateOf(false) }
     var pendingPrompt by remember { mutableStateOf<String?>(null) }
@@ -106,7 +107,11 @@ internal fun AskResilioDialog(
         val currentKey = ResilioChatSettingsStore.loadApiKey(context)
         if (!currentSettings.hasApiKey || currentKey.isBlank()) {
             showSettings = true
-            errorMessage = "Add your provider API key before sending a message."
+            errorMessage = if (currentSettings.hasApiKey) {
+                "The saved key could not be decrypted. Remove it and enter the provider key again."
+            } else {
+                "Add your provider API key before sending a message."
+            }
             return
         }
         if (!currentSettings.dataSharingAllowed) {
@@ -233,7 +238,7 @@ internal fun AskResilioDialog(
                             onClick = {
                                 try {
                                     ResilioChatSettingsStore.save(context, baseUrl, model, apiKey, settings.dataSharingAllowed)
-                                    apiKey = ResilioChatSettingsStore.loadApiKey(context)
+                                    apiKey = ""
                                     settings = ResilioChatSettingsStore.load(context)
                                     errorMessage = if (settings.hasApiKey) null else "Enter an API key to enable Ask Resilio."
                                     if (settings.hasApiKey) showSettings = false

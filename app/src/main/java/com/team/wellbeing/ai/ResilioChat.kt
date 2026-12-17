@@ -51,7 +51,7 @@ object ResilioChatSettingsStore {
 
     fun load(context: Context): ResilioChatSettings {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val secretExists = prefs.contains(KEY_IV) && prefs.contains(KEY_CIPHERTEXT) && loadApiKey(context).isNotBlank()
+        val secretExists = prefs.contains(KEY_IV) && prefs.contains(KEY_CIPHERTEXT)
         return ResilioChatSettings(
             baseUrl = prefs.getString(BASE_URL, ResilioChatSettings.DEFAULT_BASE_URL).orEmpty(),
             model = prefs.getString(MODEL, ResilioChatSettings.DEFAULT_MODEL).orEmpty(),
