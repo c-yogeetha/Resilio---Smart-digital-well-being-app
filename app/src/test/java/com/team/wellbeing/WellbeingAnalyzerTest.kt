@@ -25,6 +25,43 @@ class WellbeingAnalyzerTest {
     }
 
     @Test
+    fun showsAUsefulRecordedDataPictureBeforeFourMatchedDaysExist() {
+        val result = WellbeingAnalyzer.analyze(
+            listOf(
+                DailyWellbeingRecord("2026-11-29", null, 8, 360, 2),
+                DailyWellbeingRecord("2026-11-26", null, 7, 390, 3),
+                DailyWellbeingRecord("2026-11-20", null, 5, 450, 4)
+            ),
+            referenceDate = java.time.LocalDate.parse("2026-11-30")
+        )
+
+        assertEquals(0, result.screenTimeDays)
+        assertEquals(0, result.matchedDays)
+        assertTrue(result.patternSummary.contains("Recorded-data picture"))
+        assertTrue(result.patternSummary.contains("3 self-reported sleep entries"))
+        assertTrue(result.patternSummary.contains("3 self-reported stress entries"))
+        assertTrue(result.patternSummary.contains("average 6.7/10"))
+        assertTrue(result.patternSummary.contains("not evidence"))
+    }
+
+    @Test
+    fun incompleteScreenTimeDoesNotEnterEarlyVerifiedScreenTimeOverview() {
+        val partial = DailyWellbeingRecord(
+            dateKey = "2026-11-29",
+            screenTimeMillis = 8L * 60L * 60L * 1000L,
+            stressLevel = 6,
+            sleepMinutes = 420,
+            sleepQuality = 3,
+            usageObservationStatus = UsageObservationStatus.PARTIAL
+        )
+        val result = WellbeingAnalyzer.analyze(listOf(partial), java.time.LocalDate.parse("2026-11-29"))
+
+        assertFalse(result.patternSummary.contains("1 verified screen-time days"))
+        assertTrue(result.patternSummary.contains("1 screen-time readings are incomplete lower bounds"))
+        assertTrue(result.patternSummary.contains("1 self-reported sleep entries"))
+    }
+
+    @Test
     fun describesAnAssociationWithoutClaimingCause() {
         val result = WellbeingAnalyzer.analyze(
             listOf(

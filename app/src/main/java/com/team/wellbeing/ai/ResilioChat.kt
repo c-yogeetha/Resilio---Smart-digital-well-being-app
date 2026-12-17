@@ -28,8 +28,8 @@ data class ResilioChatSettings(
     val dataSharingAllowed: Boolean = false
 ) {
     companion object {
-        const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
-        const val DEFAULT_MODEL = "gpt-6-luna"
+        const val DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+        const val DEFAULT_MODEL = "openrouter/free"
     }
 }
 
@@ -210,6 +210,10 @@ object ResilioChatClient {
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
+            if (baseUrl.contains("openrouter.ai", ignoreCase = true)) {
+                setRequestProperty("HTTP-Referer", "https://github.com/c-yogeetha/Resilio---Smart-digital-well-being-app")
+                setRequestProperty("X-Title", "Resilio")
+            }
         }
         try {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }

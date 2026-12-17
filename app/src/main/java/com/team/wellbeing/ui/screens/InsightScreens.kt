@@ -93,6 +93,7 @@ internal fun InsightsScreen(
     baseline: PersonalBaselineAnalysis,
     usageCoverage: UsageCoverageSummary?,
     aiAdvisor: WellbeingAdvisorResult,
+    allRecords: List<com.team.wellbeing.data.DailyWellbeingRecord>,
     modifier: Modifier = Modifier
 ) {
     var showAllLogs by remember { mutableStateOf(false) }
@@ -153,7 +154,7 @@ internal fun InsightsScreen(
                 CoverageRow("Matched screen-time/stress days", insights.matchedDays)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Sleep and stress counts are separate because you may report them on different days. Stress pattern checks require four complete screen-time/stress pairs; sleep comparisons use their own screen-time/sleep pairs. Missing dates and values are skipped, never treated as zero.",
+                    "Sleep and stress counts are separate because you may report them on different days. Reliable screen-time comparisons require four complete matched days per metric; the pattern summary also describes available sleep and stress check-ins when a matched comparison is not yet possible. Missing dates and values are skipped, never treated as zero.",
                     color = ResilioMuted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
@@ -163,6 +164,9 @@ internal fun InsightsScreen(
 
         Spacer(Modifier.height(14.dp))
         PersonalBaselineCard(baseline)
+
+        Spacer(Modifier.height(16.dp))
+        WellbeingCalendarSection(allRecords)
 
         Spacer(Modifier.height(14.dp))
         Text("YOUR RECENT AVERAGES", color = ResilioMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)

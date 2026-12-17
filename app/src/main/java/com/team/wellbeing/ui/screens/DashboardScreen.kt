@@ -56,6 +56,7 @@ import com.team.wellbeing.data.FocusTask
 import com.team.wellbeing.data.HabitCatalog
 import com.team.wellbeing.data.HabitDefinition
 import com.team.wellbeing.data.DailyCheckIn
+import com.team.wellbeing.data.DailyWellbeingRecord
 import com.team.wellbeing.data.PhoneUsePurpose
 import com.team.wellbeing.data.FocusSessionTimer
 import com.team.wellbeing.data.FocusSessionNotifications
@@ -83,6 +84,7 @@ private data class DashboardRefreshState(
     val checkIn: DailyCheckIn?,
     val usage: ScreenTimeSnapshot,
     val insights: WellbeingInsights,
+    val calendarRecords: List<DailyWellbeingRecord>,
     val baseline: PersonalBaselineAnalysis,
     val usageCoverage: UsageCoverageSummary,
     val aiAdvisor: WellbeingAdvisorResult,
@@ -127,6 +129,7 @@ fun DashboardScreen(
         mutableStateOf(ScreenTimeSnapshot(hasUsageAccess = false))
     }
     var insights by remember { mutableStateOf(WellbeingInsights.empty()) }
+    var calendarRecords by remember { mutableStateOf<List<DailyWellbeingRecord>>(emptyList()) }
     var aiAdvisor by remember { mutableStateOf(WellbeingAdvisor.evaluate(null)) }
     var usageCoverage by remember { mutableStateOf<UsageCoverageSummary?>(null) }
     var baseline by remember(comparisonDate) {
@@ -216,6 +219,7 @@ fun DashboardScreen(
                         checkIn = checkIn,
                         usage = todayUsage,
                         insights = WellbeingAnalyzer.analyze(history, referenceDate = refreshDate),
+                        calendarRecords = database.getAllWellbeingRecords(),
                         baseline = PersonalBaselineEngine.analyze(baselineHistory, current, baselinePolicy),
                         usageCoverage = coverage,
                         aiAdvisor = WellbeingAdvisor.evaluate(
@@ -235,6 +239,7 @@ fun DashboardScreen(
                 todayCheckIn = refreshed.checkIn
                 screenTime = refreshed.usage
                 insights = refreshed.insights
+                calendarRecords = refreshed.calendarRecords
                 baseline = refreshed.baseline
                 usageCoverage = refreshed.usageCoverage
                 aiAdvisor = refreshed.aiAdvisor
@@ -481,7 +486,7 @@ fun DashboardScreen(
         }
     ) { innerPadding ->
         when (selectedTab) {
-            1 -> InsightsScreen(insights, baseline, usageCoverage, aiAdvisor, Modifier.padding(innerPadding))
+            1 -> InsightsScreen(insights, baseline, usageCoverage, aiAdvisor, calendarRecords, Modifier.padding(innerPadding))
             2 -> HabitsScreen(
                 insights = insights, habits = habitDefinitions, completedHabitIds = completedHabitIds,
                 focusTasks = focusTasks,
