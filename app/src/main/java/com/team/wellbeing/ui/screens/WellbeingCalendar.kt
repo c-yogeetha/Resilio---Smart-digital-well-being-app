@@ -212,7 +212,7 @@ internal fun WellbeingCalendarSection(
                             lineHeight = 17.sp
                         )
                     } else {
-                        CalendarMetricLine("Screen time", selectedRecord.screenTimeMillis?.let(UsageStatsRepository::formatDuration) ?: "Not recorded")
+                        CalendarMetricLine("Screen time", selectedRecord.screenTimeMillis?.let(UsageStatsRepository::formatDuration) ?: "Not recorded", "calendar-screen-time-value")
                         val usageProvenance = when (selectedRecord.usageObservationStatus) {
                             UsageObservationStatus.COMPLETE -> "Verified completed-day total"
                             UsageObservationStatus.PARTIAL -> "Incomplete lower bound"
@@ -221,9 +221,9 @@ internal fun WellbeingCalendarSection(
                         if (selectedRecord.screenTimeMillis != null) {
                             Text(usageProvenance, color = ResilioMuted, fontSize = 9.sp)
                         }
-                        CalendarMetricLine("Sleep", selectedRecord.sleepMinutes?.let(::formatSleepDuration) ?: "Not recorded")
+                        CalendarMetricLine("Sleep", selectedRecord.sleepMinutes?.let(::formatSleepDuration) ?: "Not recorded", "calendar-sleep-value")
                         CalendarMetricLine("Sleep quality", selectedRecord.sleepQuality?.let { "$it / 5" } ?: "Not recorded")
-                        CalendarMetricLine("Stress", selectedRecord.stressLevel?.let { "$it / 10" } ?: "Not recorded")
+                        CalendarMetricLine("Stress", selectedRecord.stressLevel?.let { "$it / 10" } ?: "Not recorded", "calendar-stress-value")
                         selectedRecord.unlockCount?.let { CalendarMetricLine("Phone unlocks", it.toString()) }
                         selectedRecord.firstUseMinute?.let { CalendarMetricLine("First phone use", formatClockMinute(it)) }
                         selectedRecord.lastUseMinute?.let { CalendarMetricLine("Last phone use", formatClockMinute(it)) }
@@ -266,10 +266,16 @@ private fun CalendarLegend(color: androidx.compose.ui.graphics.Color, label: Str
 }
 
 @Composable
-private fun CalendarMetricLine(label: String, value: String) {
+private fun CalendarMetricLine(label: String, value: String, valueTestTag: String? = null) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), color = ResilioMuted, fontSize = 11.sp)
-        Text(value, color = ResilioWhite, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            value,
+            modifier = if (valueTestTag == null) Modifier else Modifier.testTag(valueTestTag),
+            color = ResilioWhite,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
