@@ -62,6 +62,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import com.team.wellbeing.data.WellbeingInsights
+import com.team.wellbeing.data.WellbeingPatternSection
 import com.team.wellbeing.data.WellbeingRecommendation
 import com.team.wellbeing.data.UsageStatsRepository
 import com.team.wellbeing.data.formatSleepDuration
@@ -195,9 +196,38 @@ internal fun InsightsScreen(
         Surface(color = ResilioPanelAlt, shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 Text("PATTERN CHECK", color = ResilioLavender, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                Spacer(Modifier.height(10.dp))
-                Text(insights.patternSummary, color = ResilioWhite, fontSize = 13.sp, lineHeight = 20.sp)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(14.dp))
+                insights.patternSections.forEachIndexed { index, section ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.Top
+                    ) {
+                        Surface(color = ResilioLavender.copy(alpha = 0.16f), shape = RoundedCornerShape(9.dp)) {
+                            Text(
+                                text = "${index + 1}",
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                color = ResilioLavender,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(section.title, color = ResilioWhite, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            section.points.forEach { point ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.Top
+                                ) {
+                                    Text("•", color = ResilioLavender, fontSize = 13.sp)
+                                    Text(point, color = ResilioWhite, fontSize = 12.sp, lineHeight = 18.sp)
+                                }
+                            }
+                        }
+                    }
+                    if (index != insights.patternSections.lastIndex) Spacer(Modifier.height(14.dp))
+                }
+                Spacer(Modifier.height(12.dp))
                 Text(
                     "This is a descriptive comparison of your own entries. It cannot establish cause and effect or diagnose a health condition.",
                     color = ResilioMuted,

@@ -78,6 +78,29 @@ class WellbeingAnalyzerTest {
     }
 
     @Test
+    fun exposesPatternFindingsAsReadableSeparateSections() {
+        val result = WellbeingAnalyzer.analyze(
+            listOf(
+                record("2026-11-29", 6, 9, 360),
+                record("2026-11-28", 5, 8, 390),
+                record("2026-11-27", 1, 4, 480),
+                record("2026-11-26", 2, 3, 450)
+            )
+        )
+
+        assertEquals(
+            listOf("Recorded-data picture", "Early direction", "Screen-time comparison"),
+            result.patternSections.map { it.title }
+        )
+        assertEquals(2, result.patternSections.last().points.size)
+        assertTrue(result.patternSections.last().points[0].startsWith("Stress:"))
+        assertTrue(result.patternSections.last().points[1].startsWith("Sleep:"))
+        assertTrue(result.patternSummary.contains("1. Recorded-data picture"))
+        assertTrue(result.patternSummary.contains("2. Early direction"))
+        assertTrue(result.patternSummary.contains("3. Screen-time comparison"))
+    }
+
+    @Test
     fun createsOptionalSuggestionsOnlyAfterThreeDays() {
         val threeDays = WellbeingAnalyzer.analyze(
             listOf(

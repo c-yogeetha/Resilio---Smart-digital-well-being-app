@@ -51,6 +51,7 @@ object WellbeingAnalyzer {
         val averageSleep = sleepRecords.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
         val averageStress = stressRecords.takeIf { it.isNotEmpty() }?.average()?.toFloat()
         val averageSleepQuality = qualityRecords.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+        val patternSections = buildPatternSections(chartRecords)
 
         return WellbeingInsights(
             records = chartRecords,
@@ -61,7 +62,8 @@ object WellbeingAnalyzer {
             screenTimeDays = screenRecords.size,
             checkInDays = checkInDays,
             matchedDays = matched.size,
-            patternSummary = comparePatterns(chartRecords),
+            patternSummary = comparePatterns(patternSections),
+            patternSections = patternSections,
             recommendations = buildRecommendations(
                 screenTimeDays = screenRecords.size,
                 sleepDays = sleepRecords.size,
@@ -75,9 +77,16 @@ object WellbeingAnalyzer {
         )
     }
 
-    private fun comparePatterns(records: List<DailyWellbeingRecord>): String {
-        // Pair each outcome independently. An absent stress report must not discard
-        // a valid sleep report, and vice versa.
+    private fun comparePatterns(sections: List<WellbeingPatternSection>): String = buildString {
+        appendLine("30-day pattern check")
+        sections.forEachIndexed { index, section ->
+            appendLine("${index + 1}. ${section.title}")
+            section.points.forEach { point -> appendLine("   • $point") }
+        }
+        append("These are descriptive associations in your recorded entries, not evidence that screen time caused a change in sleep or stress.")
+    }
+
+    private fun buildPatternSections(records: List<DailyWellbeingRecord>): List<WellbeingPatternSection> {
         val verifiedRecords = records.filter {
             it.usageObservationStatus == UsageObservationStatus.COMPLETE
         }
@@ -86,15 +95,29 @@ object WellbeingAnalyzer {
                 it.usageObservationStatus == UsageObservationStatus.LEGACY_UNVERIFIED
         }
 
-        val verified = comparePatternSource(verifiedRecords)
-        val historical = if (historicalRecords.isNotEmpty()) {
-            " Earlier Resilio records contain ${historicalRecords.size} saved screen-time days, but their collection coverage was not recorded. " +
-                "Exploratory historical check (not used in verified averages or baselines): " +
-                comparePatternSource(historicalRecords)
-        } else ""
+        val overviewParts = buildObservedOverview(records).split(" Early direction: ", limit = 2)
+        val recordedData = overviewParts.first()
+            .removePrefix("Recorded-data picture:")
+            .trim()
+        val earlyDirection = overviewParts.getOrNull(1)?.trim()
+            ?: "A more reliable day-to-day comparison will appear as more dated entries are saved."
 
-        val observedOverview = buildObservedOverview(records)
-        return "30-day pattern check. $observedOverview $verified$historical These are descriptive associations in your recorded entries, not evidence that screen time caused a change in sleep or stress."
+        return buildList {
+            add(WellbeingPatternSection("Recorded-data picture", listOf(recordedData)))
+            add(WellbeingPatternSection("Early direction", listOf(earlyDirection)))
+            add(WellbeingPatternSection("Screen-time comparison", comparePatternSource(verifiedRecords)))
+            if (historicalRecords.isNotEmpty()) {
+                add(
+                    WellbeingPatternSection(
+                        "Earlier Resilio records",
+                        listOf(
+                            "Earlier Resilio records contain ${historicalRecords.size} saved screen-time days, but their collection coverage was not recorded.",
+                            "Exploratory historical check (not used in verified averages or baselines)."
+                        ) + comparePatternSource(historicalRecords)
+                    )
+                )
+            }
+        }
     }
 
     /** Gives users a useful descriptive result before enough matched days exist for a paired comparison. */
@@ -166,7 +189,7 @@ object WellbeingAnalyzer {
         return "$label entries averaged $amount $direction in the more recent half of the recorded sample."
     }
 
-    private fun comparePatternSource(records: List<DailyWellbeingRecord>): String {
+    private fun comparePatternSource(records: List<DailyWellbeingRecord>): List<String> {
         val stressPairs = records.mapNotNull { record ->
             val screen = record.screenTimeMillis ?: return@mapNotNull null
             val stress = record.stressLevel?.takeIf { it in 1..10 } ?: return@mapNotNull null
@@ -189,7 +212,7 @@ object WellbeingAnalyzer {
             minimumDifference = 45.0
         ) { value -> "${value.roundToInt()} minutes" }
 
-        return "$stressResult $sleepResult"
+        return listOf(stressResult, sleepResult)
     }
 
     private fun comparePair(
